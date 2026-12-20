@@ -46,9 +46,6 @@ router.post(
         timestamp,
         folder,
         public_id: publicId,
-        type: 'authenticated',
-        resource_type: 'raw',
-        allowed_formats: 'pdf',
       };
       const signature = cloudinary.utils.api_sign_request(
         paramsToSign,
@@ -64,7 +61,6 @@ router.post(
         publicId,
         uploadUrl: `https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME}/raw/upload`,
         resourceType: 'raw',
-        type: 'authenticated',
         allowedFormats: 'pdf',
         maxFileSizeBytes: 5 * 1024 * 1024,
         fileName,
@@ -130,8 +126,6 @@ router.get(
 
       const expiresAtUnix = Math.floor(Date.now() / 1000) + 300; // strict 5-minute TTL
       const url = cloudinary.utils.private_download_url(publicId, 'pdf', {
-        resource_type: 'raw',
-        type: 'authenticated',
         expires_at: expiresAtUnix,
       });
 
