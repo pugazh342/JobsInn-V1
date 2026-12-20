@@ -1,0 +1,55 @@
+/**
+ * src/server.ts
+ * Express application setup with middleware and routes
+ */
+
+import express, { Request, Response, NextFunction } from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import { ipRateLimiter } from './middleware/rateLimiter';
+import authRouter from './modules/auth/auth.router';
+
+const app = express();
+
+// Security middleware - apply in specified order: verifyToken → requireRole → rateLimiter → validate(schema)
+// For now, we set up the foundation; verifyToken will be applied per-route
+
+// Parse JSON bodies
+app.use(express.json());
+
+// Security headers
+app.use(helmet());
+
+// CORS - configure for production
+app.use(cors({
+  origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+
+// Rate limiting - apply per-IP (per-UID applied on authenticated routes as needed)
+app.use(ipRateLimiter);
+
+// Health check route
+app.get('/health', (req: Request, res: Response) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// API v1 routes
+app.use('/api/v1', authRouter);
+
+// 404 handler for unknown routes
+app.use('*', (req: Request, res: Response) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Global error handler
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  console.error('Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+// Do NOT call app.listen() here - let the test infrastructure or infrastructure handle it
+// The app is exported default for Supertest to use directly
+
+export default app;
