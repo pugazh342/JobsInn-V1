@@ -13,7 +13,7 @@ export type OnboardInput = z.infer<typeof onboardSchema>;
 
 export const userProfileSchema = z.object({
   fullName: z.string().min(2).max(100),
-  email: z.string().email(),
+  email: z.string().email().optional(),
   phone: z.string().optional(),
   linkedinUrl: z.string().url().optional(),
   githubUrl: z.string().url().optional(),
