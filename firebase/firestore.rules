@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isPitchParticipant(pitch) {
+      return signedIn() && (
+        request.auth.uid == pitch.talentId ||
+        request.auth.uid == pitch.recruiterId ||
+        (request.auth.token.companyId != null && request.auth.token.companyId == pitch.companyId)
+      );
+    }
+
+    // Deny-by-default for all documents.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Owner-only reads; writes denied (backend Admin SDK only).
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /talent_public/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    match /talent_private/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+
+    // Participant-only reads; writes denied (backend Admin SDK only).
+    match /pitches/{pitchId} {
+      allow read: if isPitchParticipant(resource.data);
+      allow write: if false;
+    }
+
+    // Accepted-pitch participant-only reads for consent-gated chat; writes denied.
+    match /conversations/{pitchId}/messages/{msgId} {
+      allow read: if signedIn()
+        && exists(/databases/$(database)/documents/pitches/$(pitchId))
+        && get(/databases/$(database)/documents/pitches/$(pitchId)).data.status == 'accepted'
+        && isPitchParticipant(get(/databases/$(database)/documents/pitches/$(pitchId)).data);
+      allow write: if false;
+    }
+  }
+}

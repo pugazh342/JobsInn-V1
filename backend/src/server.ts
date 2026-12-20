@@ -13,6 +13,7 @@ import adminRouter from './modules/admin/admin.router';
 import discoveryRouter from './modules/discovery/discovery.router';
 import pitchesRouter from './modules/pitches/pitches.router';
 import resumeRouter from './modules/resumes/resume.router';
+import talentProfileRouter from './modules/talent/talent.profile.router';
 
 const app = express();
 
@@ -47,6 +48,7 @@ app.use('/api/v1', adminRouter);
 app.use('/api/v1', discoveryRouter);
 app.use('/api/v1', pitchesRouter);
 app.use('/api/v1', resumeRouter);
+app.use('/api/v1', talentProfileRouter);
 
 // 404 handler for unknown routes
 app.use('*', (req: Request, res: Response) => {

@@ -18,13 +18,15 @@ const router = Router();
 // Creates base users/{uid} doc (and companies/{companyId} with verificationStatus: "pending" if company_admin)
 // Prevents re-onboarding if a role claim already exists (409)
 
-// Rate limiting: per-UID for authenticated onboarding routes
 const onboardRateLimiter = (req: Request, res: Response, next: NextFunction) => {
   uidRateLimiter(req, res, next);
 };
 
 router.post(
   '/auth/onboard',
+  // Exception to the default verifyToken → requireRole → rateLimiter → validate chain:
+  // onboarding happens before a role claim exists, so requireRole cannot run here.
+  // The controller enforces "no existing role" and returns 409 on re-onboard attempts.
   verifyToken,
   onboardRateLimiter,
   validate(onboardSchema, 'body'),

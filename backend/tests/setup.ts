@@ -99,6 +99,12 @@ vi.mock('firebase-admin', () => {
   };
 });
 
+const cloudinaryMocks = vi.hoisted(() => {
+  const mockApiSignRequest = vi.fn().mockReturnValue('mock-signature');
+  const mockPrivateDownloadUrl = vi.fn().mockReturnValue('https://res.cloudinary.com/demo/raw/authenticated/s--sig--/v1/jobsinn/resumes/talent-1.pdf?__cld_token__=expiring');
+  return { mockApiSignRequest, mockPrivateDownloadUrl };
+});
+
 vi.mock('cloudinary', () => ({
   v2: {
     config: vi.fn(),
@@ -110,9 +116,11 @@ vi.mock('cloudinary', () => ({
       destroy: vi.fn().mockResolvedValue({ result: 'ok' }),
     },
     utils: {
-      api_sign_request: vi.fn().mockReturnValue('signed'),
+      api_sign_request: cloudinaryMocks.mockApiSignRequest,
+      private_download_url: cloudinaryMocks.mockPrivateDownloadUrl,
     },
   },
 }));
 
 (globalThis as any).__firebaseMocks = firebaseMocks;
+(globalThis as any).__cloudinaryMocks = cloudinaryMocks;
