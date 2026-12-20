@@ -55,7 +55,7 @@ router.put(
       // talent_private: PII only
       const talentPrivateData = {
         fullName: profileData.fullName,
-        email: profileData.email,
+        email: profileData.email ?? req.user?.email ?? null,
         phone: profileData.phone ?? null,
         linkedinUrl: profileData.linkedinUrl ?? null,
         githubUrl: profileData.githubUrl ?? null,
