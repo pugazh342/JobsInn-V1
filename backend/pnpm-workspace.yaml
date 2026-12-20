@@ -2,3 +2,4 @@ onlyBuiltDependencies:
   - "@firebase/util"
   - esbuild
   - protobufjs
+strictDepBuilds: false
