@@ -1,0 +1,44 @@
+[Unit]
+Description=JobsInn API (Node.js)
+Documentation=https://github.com/jobsinn/jobsinn
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jobsinn
+Group=jobsinn
+WorkingDirectory=/opt/jobsinn/backend
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/jobsinn/backend/.env
+ExecStart=/usr/bin/node /opt/jobsinn/backend/dist/index.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Resource limits (InstaBox 20 GB disk / constrained host)
+MemoryMax=1G
+TasksMax=256
+
+# Strict sandboxing
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+UMask=0077
+
+# Logging goes to journald (stdout/stderr)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=jobsinn-api
+
+[Install]
+WantedBy=multi-user.target
