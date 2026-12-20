@@ -11,14 +11,36 @@ const firebaseMocks = vi.hoisted(() => {
   const mockGetUser = vi.fn();
   const mockGetCustomUserClaims = vi.fn();
   const mockSetCustomUserClaims = vi.fn();
+
   const mockDocGet = vi.fn();
   const mockDocSet = vi.fn();
+  const mockDocUpdate = vi.fn();
   const mockDoc = vi.fn(() => ({
     get: mockDocGet,
     set: mockDocSet,
+    update: mockDocUpdate,
   }));
+
+  const mockCollectionAdd = vi.fn();
+  const mockCollectionGet = vi.fn();
+  const mockQueryWhere = vi.fn();
+  const mockQueryLimit = vi.fn();
+  const mockQueryGet = vi.fn();
+
+  const mockQuery: any = {
+    where: mockQueryWhere,
+    limit: mockQueryLimit,
+    get: mockQueryGet,
+  };
+  mockQueryWhere.mockImplementation(() => mockQuery);
+  mockQueryLimit.mockImplementation(() => mockQuery);
+
   const mockCollection = vi.fn(() => ({
     doc: mockDoc,
+    add: mockCollectionAdd,
+    where: mockQueryWhere,
+    limit: mockQueryLimit,
+    get: mockCollectionGet,
   }));
 
   const mockAuth = {
@@ -44,7 +66,14 @@ const firebaseMocks = vi.hoisted(() => {
     mockSetCustomUserClaims,
     mockDocGet,
     mockDocSet,
+    mockDocUpdate,
     mockDoc,
+    mockCollectionAdd,
+    mockCollectionGet,
+    mockQueryWhere,
+    mockQueryLimit,
+    mockQueryGet,
+    mockQuery,
     mockCollection,
     mockAuth,
     mockFirestore,

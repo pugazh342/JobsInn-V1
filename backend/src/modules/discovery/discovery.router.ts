@@ -1,7 +1,7 @@
 /**
  * discovery.router.ts
  * Blocklist-Aware Discovery endpoint
- * GET /api/v1/discovery/talent — recruiter, company_admin
+ * GET /api/v1/discovery/talent - recruiter, company_admin
  * Queries talent_public only and excludes any candidate whose
  * experiencedMeta.blockedDomains includes the recruiter's verified company domain.
  */
@@ -9,82 +9,89 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
-import { admin, firestore } from '../../config/firebase';
+import { validate } from '../../middleware/validate';
+import { combinedRateLimiter } from '../../middleware/rateLimiter';
+import { firestore } from '../../config/firebase';
+import { discoveryTalentQuerySchema } from './discovery.schema';
 
 const router = Router();
 
-// GET /api/v1/discovery/talent
-// recruiter, company_admin — queries talent_public only
-// excludes any candidate whose blockedDomains contains the recruiter's verified company domain
+type PublicTalent = Record<string, any>;
 
+// GET /api/v1/discovery/talent
 router.get(
-  '/talent',
+  '/discovery/talent',
   verifyToken,
   requireRole(['recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(discoveryTalentQuerySchema, 'query'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const uid = req.user?.uid;
-      const userRole = req.user?.role;
+      const companyId = req.user?.companyId;
+      let companyDomain = '';
 
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
+      // Resolve requesting company domain (used for blocklist enforcement).
+      if (companyId) {
+        const companyDoc = await firestore.collection('companies').doc(companyId).get();
+        if (companyDoc.exists) {
+          const company = companyDoc.data() as Record<string, any>;
+          companyDomain = typeof company.domain === 'string' ? company.domain.toLowerCase().trim() : '';
+        }
       }
 
-      // Find the recruiter's company domain
-      let recruiterCompanyDomain = '';
-
-      if (userRole === 'recruiter') {
-        // Find the recruiter's company
-        const recruiterDoc = await firestore.collection('recruiters')
-          .where('uid', '==', uid)
-          .where('status', '==', 'active')
-          .limit(1)
-          .get();
-
-        if (recruiterDoc.empty) {
-          return res.status(404).json({ error: 'Recruiter not found or inactive' });
-        }
-
-        const recruiterData = recruiterDoc.docs[0].data();
-        recruiterCompanyDomain = recruiterData.companyDomain || '';
-      } else if (userRole === 'company_admin') {
-        // Company admin - get their company domain
-        const companyDoc = await firestore.collection('companies')
-          .where('companyId', '==', uid)
-          .limit(1)
-          .get();
-
-        if (companyDoc.empty) {
-          return res.status(404).json({ error: 'Company not found' });
-        }
-
-        const companyData = companyDoc.docs[0].data();
-        recruiterCompanyDomain = companyData.domain || '';
-      }
-
-      // Query talent_public only
+      // Query talent_public ONLY (never talent_private).
       const talentSnap = await firestore.collection('talent_public').get();
 
-      const filteredTalents = talentSnap.docs
-        .map(doc => {
-          const data = doc.data();
+      const cards = talentSnap.docs
+        .map((doc) => {
+          const data = doc.data() as PublicTalent;
 
-          // Exclude candidates whose blockedDomains contains the recruiter's company domain
-          if (data.blockedDomains && data.blockedDomains.includes(recruiterCompanyDomain)) {
-            return null; // Filter out this candidate
+          // Blocklist enforcement: exclude candidates who blocked this company domain.
+          const blockedDomains: string[] = Array.isArray(data?.experiencedMeta?.blockedDomains)
+            ? data.experiencedMeta.blockedDomains
+            : Array.isArray(data?.blockedDomains)
+              ? data.blockedDomains
+              : [];
+
+          const normalizedBlocked = blockedDomains
+            .filter((d): d is string => typeof d === 'string')
+            .map((d) => d.toLowerCase().trim());
+
+          if (companyDomain && normalizedBlocked.includes(companyDomain)) {
+            return null;
           }
 
+          // Return anonymized card only (no PII / no talent_private fields).
           return {
             id: doc.id,
-            ...data,
+            alias: typeof data.alias === 'string' && data.alias ? data.alias : `Talent ${doc.id.slice(0, 6)}`,
+            headline: typeof data.headline === 'string' ? data.headline : '',
+            experienceLevel: data.experienceLevel === 'experienced' ? 'experienced' : 'student',
+            skills: Array.isArray(data.skills) ? data.skills.filter((s: unknown) => typeof s === 'string') : [],
+            ...(typeof data.yearsOfExperience === 'number' ? { yearsOfExperience: data.yearsOfExperience } : {}),
+            ...(typeof data.university === 'string' ? { university: data.university } : {}),
+            ...(typeof data.graduationYear === 'number' ? { graduationYear: data.graduationYear } : {}),
+            preferredLocations: Array.isArray(data.preferredLocations)
+              ? data.preferredLocations.filter((s: unknown) => typeof s === 'string')
+              : [],
+            remotePreference:
+              data.remotePreference === 'remote' || data.remotePreference === 'hybrid' || data.remotePreference === 'onsite'
+                ? data.remotePreference
+                : 'remote',
+            availability:
+              data.availability === 'active' || data.availability === 'open' || data.availability === 'paused'
+                ? data.availability
+                : 'open',
+            ...(typeof data.expectedCompMin === 'number' ? { expectedCompMin: data.expectedCompMin } : {}),
+            ...(typeof data.expectedCompMax === 'number' ? { expectedCompMax: data.expectedCompMax } : {}),
+            currency: typeof data.currency === 'string' ? data.currency : 'USD',
+            ...(typeof data.bio === 'string' ? { bio: data.bio } : {}),
+            hasResume: typeof data.resumePublicId === 'string' ? data.resumePublicId.length > 0 : Boolean(data.hasResume),
           };
         })
-        .filter((t): t is NonNullable<typeof t> => t !== null);
+        .filter((c): c is NonNullable<typeof c> => c !== null);
 
-      return res.status(200).json({
-        talents: filteredTalents,
-        domainFiltered: recruiterCompanyDomain ? recruiterCompanyDomain : undefined,
-      });
+      return res.status(200).json(cards);
     } catch (error) {
       next(error);
     }

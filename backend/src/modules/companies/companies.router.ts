@@ -1,45 +1,71 @@
 /**
  * companies.router.ts
- * Company & Platform Admin endpoints
+ * Company admin endpoints.
  * GET/POST /api/v1/companies/me/recruiters (company_admin)
- * PATCH /api/v1/admin/companies/:id/verify (platform_admin + audit_logs)
  */
 
 import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
-import { admin, firestore } from '../../config/firebase';
+import { validate } from '../../middleware/validate';
+import { combinedRateLimiter } from '../../middleware/rateLimiter';
+import { firestore } from '../../config/firebase';
+import { inviteRecruiterSchema } from './companies.schema';
 
 const router = Router();
 
-// GET /api/v1/companies/me/recruiters
-// company_admin gets their recruiters
+function toRecruiterMember(doc: FirebaseFirestore.DocumentSnapshot): {
+  uid: string;
+  email: string;
+  fullName?: string;
+  role: 'recruiter' | 'company_admin';
+  status: 'active' | 'invited' | 'suspended';
+  pitchesSentCount?: number;
+  createdAt: string;
+} {
+  const data = doc.data() || {};
+  const role = data.role === 'company_admin' ? 'company_admin' : 'recruiter';
+  const status =
+    data.status === 'active' || data.status === 'suspended' ? data.status : 'invited';
 
+  return {
+    uid: doc.id,
+    email: typeof data.email === 'string' ? data.email : '',
+    ...(typeof data.fullName === 'string' && data.fullName ? { fullName: data.fullName } : {}),
+    role,
+    status,
+    ...(typeof data.pitchesSentCount === 'number' ? { pitchesSentCount: data.pitchesSentCount } : {}),
+    createdAt:
+      typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
+  };
+}
+
+// GET /api/v1/companies/me/recruiters
+// company_admin gets recruiters belonging to their company (from token/companyId).
 router.get(
   '/companies/me/recruiters',
   verifyToken,
   requireRole(['company_admin']),
+  combinedRateLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const uid = req.user?.uid;
-
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
+      const companyId = req.user?.companyId;
+      if (!companyId) {
+        return res.status(403).json({ error: 'Company context required' });
       }
 
-      const recruitersSnap = await firestore.collection('recruiters')
-        .where('companyId', '==', uid)
-        .where('status', '==', 'active')
+      const snap = await firestore
+        .collection('users')
+        .where('companyId', '==', companyId)
+        .where('role', '==', 'recruiter')
         .get();
 
-      const recruiterList = recruitersSnap.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      }));
+      const recruiters = snap.docs
+        .map(toRecruiterMember)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
-      return res.status(200).json({
-        recruiters: recruiterList,
-      });
+      return res.status(200).json(recruiters);
     } catch (error) {
       next(error);
     }
@@ -47,105 +73,62 @@ router.get(
 );
 
 // POST /api/v1/companies/me/recruiters
-// company_admin adds a new recruiter
-
+// company_admin invites/adds a recruiter to their company.
+// Never trusts companyId from req.body.
 router.post(
   '/companies/me/recruiters',
   verifyToken,
   requireRole(['company_admin']),
+  combinedRateLimiter,
+  validate(inviteRecruiterSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const uid = req.user?.uid;
-
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
+      const companyId = req.user?.companyId;
+      if (!companyId) {
+        return res.status(403).json({ error: 'Company context required' });
       }
 
-      const { email, fullName, role } = req.body;
+      const { email, fullName } = req.body as { email: string; fullName?: string };
+      const normalizedEmail = email.trim().toLowerCase();
 
-      if (!email) {
-        return res.status(400).json({ error: 'Email is required' });
+      // Prevent duplicate recruiter invite/member for same company+email.
+      const existing = await firestore
+        .collection('users')
+        .where('companyId', '==', companyId)
+        .where('email', '==', normalizedEmail)
+        .limit(1)
+        .get();
+
+      if (!existing.empty) {
+        const existingMember = toRecruiterMember(existing.docs[0]);
+        return res.status(409).json({ error: 'Recruiter already exists for this company', recruiter: existingMember });
       }
 
-      const recruiterId = `recruiter_${uid}_${Date.now()}`;
-
-      await firestore.collection('recruiters').doc(recruiterId).set({
-        email,
-        fullName,
-        role: role || 'recruiter',
-        companyId: uid,
-        status: 'invited',
+      const uid = `invite_${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      const recruiterDoc = {
+        uid,
+        email: normalizedEmail,
+        ...(fullName ? { fullName: fullName.trim() } : {}),
+        role: 'recruiter' as const,
+        companyId,
+        status: 'invited' as const,
         pitchesSentCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+        createdAt: now,
+        updatedAt: now,
+        invitedBy: req.user?.uid ?? null,
+      };
+
+      await firestore.collection('users').doc(uid).set(recruiterDoc, { merge: false });
 
       return res.status(201).json({
-        recruiter: {
-          id: recruiterId,
-          email,
-          fullName,
-          role: role || 'recruiter',
-          status: 'invited',
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-);
-
-// PATCH /api/v1/admin/companies/:id/verify
-// platform_admin approves/rejects company workspace and writes COMPANY_VERIFIED to audit_logs
-
-router.patch(
-  '/admin/companies/:id/verify',
-  verifyToken,
-  requireRole(['platform_admin']),
-  async (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const companyId = req.params.id;
-      const { status, note } = req.body;
-
-      if (!status || !['verified', 'rejected'].includes(status)) {
-        return res.status(400).json({ error: 'Invalid status. Must be "verified" or "rejected".' });
-      }
-
-      const companyRef = firestore.collection('companies').doc(companyId);
-      const companyDoc = await companyRef.get();
-
-      if (!companyDoc.exists) {
-        return res.status(404).json({ error: 'Company not found' });
-      }
-
-      const companyData = companyDoc.data()!;
-
-      // Update company verification status
-      await companyRef.update({
-        verificationStatus: status,
-        verificationNote: note,
-        verifiedAt: new Date().toISOString(),
-      });
-
-      // Write audit log entry for COMPANY_VERIFIED or COMPANY_REJECTED
-      await firestore.collection('audit_logs').add({
-        actorId: req.user?.uid,
-        action: status === 'verified' ? 'COMPANY_VERIFIED' : 'COMPANY_REJECTED',
-        targetId: companyId,
-        ip: req.ip || 'unknown',
-        timestamp: new Date().toISOString(),
-        metadata: {
-          companyName: companyData.name,
-          previousStatus: companyData.verificationStatus,
-          newStatus: status,
-          note,
-        },
-      });
-
-      return res.status(200).json({
-        companyId,
-        verificationStatus: status,
-        note,
+        uid,
+        email: normalizedEmail,
+        ...(fullName ? { fullName: fullName.trim() } : {}),
+        role: 'recruiter',
+        status: 'invited',
+        pitchesSentCount: 0,
+        createdAt: now,
       });
     } catch (error) {
       next(error);

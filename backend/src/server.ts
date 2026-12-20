@@ -8,6 +8,11 @@ import helmet from 'helmet';
 import cors from 'cors';
 import { ipRateLimiter } from './middleware/rateLimiter';
 import authRouter from './modules/auth/auth.router';
+import companiesRouter from './modules/companies/companies.router';
+import adminRouter from './modules/admin/admin.router';
+import discoveryRouter from './modules/discovery/discovery.router';
+import pitchesRouter from './modules/pitches/pitches.router';
+import resumeRouter from './modules/resumes/resume.router';
 
 const app = express();
 
@@ -37,6 +42,11 @@ app.get('/health', (req: Request, res: Response) => {
 
 // API v1 routes
 app.use('/api/v1', authRouter);
+app.use('/api/v1', companiesRouter);
+app.use('/api/v1', adminRouter);
+app.use('/api/v1', discoveryRouter);
+app.use('/api/v1', pitchesRouter);
+app.use('/api/v1', resumeRouter);
 
 // 404 handler for unknown routes
 app.use('*', (req: Request, res: Response) => {

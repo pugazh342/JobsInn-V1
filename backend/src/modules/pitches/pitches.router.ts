@@ -1,292 +1,344 @@
 /**
  * pitches.router.ts
- * Pitches & Consent-Gated Chat endpoints
- * POST /api/v1/pitches (recruiter, company_admin)
- * PATCH /api/v1/pitches/:id/respond (talent)
- * POST /api/v1/conversations/:pitchId/messages (talent, recruiter)
+ * Pitches & Consent-Gated Chat endpoints.
  */
 
 import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'node:crypto';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
-import { admin, firestore } from '../../config/firebase';
+import { validate } from '../../middleware/validate';
+import { combinedRateLimiter } from '../../middleware/rateLimiter';
+import { firestore } from '../../config/firebase';
+import { writeAuditLog } from '../../utils/auditLogger';
+import { sanitizeMessageBody } from '../../utils/sanitize';
+import {
+  createPitchSchema,
+  getPitchesQuerySchema,
+  respondPitchBodySchema,
+  respondPitchParamsSchema,
+  sendMessageBodySchema,
+  sendMessageParamsSchema,
+} from './pitches.schema';
 
 const router = Router();
 
-// POST /api/v1/pitches
-// recruiter, company_admin — verified company check, daily quota, mandatory compMin/compMax, 14-day expiresAt
+function toPitch(doc: FirebaseFirestore.DocumentSnapshot, talentPrivate?: Record<string, any> | null) {
+  const data = (doc.data() || {}) as Record<string, any>;
+  const status = data.status === 'accepted' || data.status === 'declined' || data.status === 'expired' ? data.status : 'pending';
+  const compensation = data.compensation && typeof data.compensation === 'object' ? data.compensation : {};
 
+  const pitch: Record<string, any> = {
+    id: doc.id,
+    talentId: typeof data.talentId === 'string' ? data.talentId : '',
+    talentAlias: typeof data.talentAlias === 'string' ? data.talentAlias : `Talent ${String(data.talentId || doc.id).slice(0, 6)}`,
+    recruiterId: typeof data.recruiterId === 'string' ? data.recruiterId : '',
+    recruiterName: typeof data.recruiterName === 'string' ? data.recruiterName : '',
+    companyId: typeof data.companyId === 'string' ? data.companyId : '',
+    companyName: typeof data.companyName === 'string' ? data.companyName : '',
+    ...(typeof data.companyDomain === 'string' ? { companyDomain: data.companyDomain } : {}),
+    ...(typeof data.companyVerified === 'boolean' ? { companyVerified: data.companyVerified } : {}),
+    roleTitle: typeof data.roleTitle === 'string' ? data.roleTitle : '',
+    location: typeof data.location === 'string' ? data.location : '',
+    workMode: data.workMode === 'remote' || data.workMode === 'hybrid' || data.workMode === 'onsite' ? data.workMode : 'remote',
+    compensation: {
+      min: typeof compensation.min === 'number' ? compensation.min : Number(data.compMin ?? 0),
+      max: typeof compensation.max === 'number' ? compensation.max : Number(data.compMax ?? 0),
+      currency: typeof compensation.currency === 'string' ? compensation.currency : 'USD',
+      period: compensation.period === 'monthly' ? 'monthly' : 'annual',
+    },
+    pitchMessage: typeof data.pitchMessage === 'string' ? data.pitchMessage : '',
+    status,
+    ...(typeof data.responseNote === 'string' && data.responseNote ? { responseNote: data.responseNote } : {}),
+    createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
+  };
+
+  // PII unlock ONLY when accepted.
+  if (status === 'accepted' && talentPrivate) {
+    if (typeof talentPrivate.fullName === 'string') pitch.talentName = talentPrivate.fullName;
+    if (typeof talentPrivate.email === 'string') pitch.talentEmail = talentPrivate.email;
+  }
+
+  return pitch;
+}
+
+async function getCompany(companyId: string): Promise<Record<string, any> | null> {
+  const doc = await firestore.collection('companies').doc(companyId).get();
+  if (!doc.exists) return null;
+  return { id: doc.id, ...(doc.data() as Record<string, any>) };
+}
+
+async function getDailyPitchCount(recruiterId: string): Promise<number> {
+  const start = new Date();
+  start.setUTCHours(0, 0, 0, 0);
+  const startIso = start.toISOString();
+  const snap = await firestore
+    .collection('pitches')
+    .where('recruiterId', '==', recruiterId)
+    .where('createdAt', '>=', startIso)
+    .get();
+  return snap.size;
+}
+
+// POST /api/v1/pitches (recruiter, company_admin)
 router.post(
   '/pitches',
   verifyToken,
   requireRole(['recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(createPitchSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const uid = req.user?.uid;
-      const userRole = req.user?.role;
-
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
+      const companyId = req.user?.companyId;
+      if (!uid || !companyId) {
+        return res.status(403).json({ error: 'Company context required' });
       }
 
-      // Verified company check (for recruiter role)
-      if (userRole === 'recruiter') {
-        const companyDoc = await firestore.collection('companies')
-          .where('companyId', '==', uid)
-          .where('verificationStatus', '==', 'verified')
-          .limit(1)
-          .get();
-
-        if (companyDoc.empty) {
-          return res.status(403).json({
-            error: 'Unverified company. Company must have verificationStatus === "verified" to send pitches.',
-          });
-        }
+      const company = await getCompany(companyId);
+      if (!company) return res.status(403).json({ error: 'Company not found' });
+      if (company.verificationStatus !== 'verified') {
+        return res.status(403).json({ error: 'Unverified company. Company must be verified to send pitches.' });
       }
 
-      // For company_admin, check their company is verified
-      if (userRole === 'company_admin') {
-        const companyDoc = await firestore.collection('companies')
-          .where('companyId', '==', uid)
-          .limit(1)
-          .get();
-
-        if (companyDoc.empty) {
-          return res.status(403).json({ error: 'Company not found' });
-        }
-
-        const companyData = companyDoc.docs[0].data();
-        if (companyData.verificationStatus !== 'verified') {
-          return res.status(403).json({
-            error: 'Unverified company. Company must have verificationStatus === "verified" to send pitches.',
-          });
-        }
+      const dailyLimit = typeof company.dailyPitchLimit === 'number' ? company.dailyPitchLimit : 100;
+      const usedToday = await getDailyPitchCount(uid);
+      if (usedToday >= dailyLimit) {
+        return res.status(429).json({ error: 'Daily pitch quota exceeded' });
       }
 
-      // Daily quota check
-      const today = new Date().toISOString().split('T')[0];
-      const pitchesToday = await firestore.collection('pitches')
-        .where('recruiterId', '==', uid)
-        .where('createdAt', '>=', today)
-        .get();
-
-      const maxPitchesPerDay = 50; // Default limit
-      const pitchCount = pitchesToday.size;
-      if (pitchCount >= maxPitchesPerDay) {
-        return res.status(403).json({
-          error: 'Daily pitch quota exceeded. Maximum 50 pitches per day.',
-        });
-      }
-
-      // Mandatory compMin/compMax check
-      const compMin = req.body.compMin;
-      const compMax = req.body.compMax;
-
-      if (compMin === undefined || compMax === undefined) {
-        return res.status(400).json({
-          error: 'Mandatory compensation range required. Both compMin and compMax must be provided.',
-        });
-      }
-
-      // 14-day expiresAt
-      const expiresAt = new Date();
-      expiresAt.setDate(expiresAt.getDate() + 14);
-      const expiresAtISO = expiresAt.toISOString();
-
-      const pitchId = `pitch_${uid}_${Date.now()}`;
-
-      const pitchData = {
-        pitchId,
-        recruiterId: uid,
-        talentId: req.body.talentId,
-        roleTitle: req.body.roleTitle,
-        location: req.body.location,
-        workMode: req.body.workMode,
-        compensation: {
-          compMin,
-          compMax,
-          currency: req.body.compensation?.currency || 'USD',
-          period: req.body.compensation?.period || 'annual',
-        },
-        locationPolicy: req.body.location,
-        pitchMessage: req.body.pitchMessage,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        expiresAt: expiresAtISO,
+      const body = req.body as {
+        talentId: string;
+        roleTitle: string;
+        location: string;
+        workMode: 'remote' | 'hybrid' | 'onsite';
+        compensation: { min: number; max: number; currency: string; period: 'annual' | 'monthly' };
+        pitchMessage: string;
       };
 
-      await firestore.collection('pitches').doc(pitchId).set(pitchData);
+      // Ensure talent exists (public profile) before creating pitch.
+      const talentPublicDoc = await firestore.collection('talent_public').doc(body.talentId).get();
+      if (!talentPublicDoc.exists) {
+        return res.status(404).json({ error: 'Talent not found' });
+      }
+      const talentPublic = (talentPublicDoc.data() || {}) as Record<string, any>;
+      const talentAlias =
+        typeof talentPublic.alias === 'string' && talentPublic.alias
+          ? talentPublic.alias
+          : `Talent ${body.talentId.slice(0, 6)}`;
 
-      return res.status(201).json({
-        pitchId,
-        status: 'pending',
-      });
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+      const pitchId = `pitch_${crypto.randomUUID()}`;
+      const pitchData = {
+        companyId,
+        recruiterId: uid,
+        recruiterName: typeof req.user?.email === 'string' ? req.user.email : '',
+        companyName: typeof company.name === 'string' ? company.name : '',
+        companyDomain: typeof company.domain === 'string' ? company.domain : '',
+        companyVerified: true,
+        talentId: body.talentId,
+        talentAlias,
+        roleTitle: body.roleTitle,
+        employmentType: body.compensation.period === 'monthly' ? 'contract' : 'full_time',
+        location: body.location,
+        workMode: body.workMode,
+        compensation: body.compensation,
+        compMin: body.compensation.min,
+        compMax: body.compensation.max,
+        locationPolicy: body.workMode,
+        pitchMessage: body.pitchMessage,
+        status: 'pending' as const,
+        expiresAt: expiresAt.toISOString(),
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      };
+
+      await firestore.collection('pitches').doc(pitchId).set(pitchData, { merge: false });
+
+      return res.status(201).json(toPitch({ id: pitchId, data: () => pitchData } as any));
     } catch (error) {
       next(error);
     }
   }
 );
 
-// PATCH /api/v1/pitches/:id/respond
-// talent — accept/decline, unlocks talent_private + chat, logs PITCH_ACCEPTED
+// GET /api/v1/pitches (talent, recruiter, company_admin)
+router.get(
+  '/pitches',
+  verifyToken,
+  requireRole(['talent', 'recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(getPitchesQuerySchema, 'query'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user?.uid;
+      const role = req.user?.role;
+      const companyId = req.user?.companyId;
+      if (!uid || !role) return res.status(401).json({ error: 'Authentication required' });
 
+      let query: FirebaseFirestore.Query = firestore.collection('pitches');
+      if (role === 'talent') {
+        query = query.where('talentId', '==', uid);
+      } else if (role === 'company_admin') {
+        if (!companyId) return res.status(403).json({ error: 'Company context required' });
+        query = query.where('companyId', '==', companyId);
+      } else {
+        // recruiter
+        query = query.where('recruiterId', '==', uid);
+      }
+
+      const snap = await query.get();
+      const pitches = await Promise.all(
+        snap.docs.map(async (doc) => {
+          const data = doc.data() as Record<string, any>;
+          let talentPrivate: Record<string, any> | null = null;
+          if (data.status === 'accepted' && typeof data.talentId === 'string') {
+            const privateDoc = await firestore.collection('talent_private').doc(data.talentId).get();
+            if (privateDoc.exists) talentPrivate = privateDoc.data() as Record<string, any>;
+          }
+          return toPitch(doc, talentPrivate);
+        })
+      );
+
+      pitches.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      return res.status(200).json(pitches);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/pitches/:id/respond (talent)
 router.patch(
   '/pitches/:id/respond',
   verifyToken,
   requireRole(['talent']),
+  combinedRateLimiter,
+  validate(respondPitchParamsSchema, 'params'),
+  validate(respondPitchBodySchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const pitchId = req.params.id;
       const uid = req.user?.uid;
-      const decision = req.body.decision;
+      if (!uid) return res.status(401).json({ error: 'Authentication required' });
 
-      if (!decision || !(decision === 'accepted' || decision === 'declined')) {
-        return res.status(400).json({ error: 'Invalid decision. Must be "accepted" or "declined".' });
+      const { id } = req.params as { id: string };
+      const { decision, note } = req.body as { decision: 'accepted' | 'declined'; note?: string };
+      const pitchRef = firestore.collection('pitches').doc(id);
+      const pitchDoc = await pitchRef.get();
+      if (!pitchDoc.exists) return res.status(404).json({ error: 'Pitch not found' });
+
+      const pitch = (pitchDoc.data() || {}) as Record<string, any>;
+      if (pitch.talentId !== uid) {
+        return res.status(403).json({ error: 'Permission denied. This pitch does not belong to you.' });
+      }
+      if (pitch.status !== 'pending') {
+        return res.status(403).json({ error: 'Pitch cannot be responded to. Pitch is not pending.' });
       }
 
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
+      const expiresAt = typeof pitch.expiresAt === 'string' ? Date.parse(pitch.expiresAt) : NaN;
+      if (!Number.isNaN(expiresAt) && expiresAt < Date.now()) {
+        await pitchRef.set({ status: 'expired', updatedAt: new Date().toISOString() }, { merge: true });
+        return res.status(403).json({ error: 'Pitch has expired.' });
       }
 
-      // Check pitch status and ownership
-      const pitchDoc = await firestore.collection('pitches').doc(pitchId).get();
-
-      if (!pitchDoc.exists) {
-        return res.status(404).json({ error: 'Pitch not found' });
-      }
-
-      const pitchData = pitchDoc.data() as {
-        talentId: string;
-        recruiterId: string;
-        status: string;
-        [key: string]: any;
-      };
-
-      if (pitchData.talentId !== uid) {
-        return res.status(403).json({
-          error: 'Permission denied. This pitch does not belong to you.',
-        });
-      }
-
-      if (pitchData.status !== 'pending') {
-        return res.status(403).json({
-          error: 'Pitch cannot be responded to. Pitch is not in pending status.',
-        });
-      }
-
-      // Update pitch status
-      await firestore.collection('pitches').doc(pitchId).update({
-        status: decision,
-        respondedAt: new Date().toISOString(),
-      });
-
-      // If accepted, unlock talent_private and mark for chat
-      if (decision === 'accepted') {
-        // Mark that the pitch was accepted - this enables talent_private access
-        await firestore.collection('pitches').doc(pitchId).update({
-          status: 'accepted',
-        });
-      }
-
-      // Log PITCH_ACCEPTED or PITCH_DECLINED audit event
-      const auditAction = decision === 'accepted' ? 'PITCH_ACCEPTED' : 'PITCH_DECLINED';
-
-      await firestore.collection('audit_logs').add({
-        actorId: uid,
-        action: auditAction,
-        targetId: pitchId,
-        ip: req.ip || 'unknown',
-        timestamp: new Date().toISOString(),
-        metadata: {
-          decision,
-          talentId: pitchData.talentId,
-          recruiterId: pitchData.recruiterId,
+      const now = new Date().toISOString();
+      await pitchRef.set(
+        {
+          status: decision,
+          ...(note ? { responseNote: note } : {}),
+          respondedAt: now,
+          updatedAt: now,
         },
-      });
+        { merge: true }
+      );
 
-      return res.status(200).json({
-        pitchId,
-        status: decision,
-        message: decision === 'accepted' ? 'Pitch accepted. talent_private now accessible, chat unlocked.' : 'Pitch declined.',
-      });
+      if (decision === 'accepted') {
+        await writeAuditLog({
+          actorId: uid,
+          action: 'PITCH_ACCEPTED',
+          targetId: id,
+          ip: req.ip,
+          metadata: {
+            talentId: pitch.talentId,
+            recruiterId: pitch.recruiterId,
+            companyId: pitch.companyId,
+          },
+        });
+      }
+
+      const updatedDoc = await pitchRef.get();
+      let talentPrivate: Record<string, any> | null = null;
+      if (decision === 'accepted' && typeof pitch.talentId === 'string') {
+        const privateDoc = await firestore.collection('talent_private').doc(pitch.talentId).get();
+        if (privateDoc.exists) talentPrivate = privateDoc.data() as Record<string, any>;
+      }
+
+      return res.status(200).json(toPitch(updatedDoc, talentPrivate));
     } catch (error) {
       next(error);
     }
   }
 );
 
-// POST /api/v1/conversations/:pitchId/messages
-// talent, recruiter — requires pitch.status === "accepted" and participant ownership
-
+// POST /api/v1/conversations/:pitchId/messages (talent, recruiter, company_admin)
 router.post(
   '/conversations/:pitchId/messages',
   verifyToken,
-  requireRole(['talent', 'recruiter']),
+  requireRole(['talent', 'recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(sendMessageParamsSchema, 'params'),
+  validate(sendMessageBodySchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const pitchId = req.params.pitchId;
       const uid = req.user?.uid;
-      const userRole = req.user?.role;
+      const role = req.user?.role;
+      if (!uid || !role) return res.status(401).json({ error: 'Authentication required' });
 
-      if (!uid) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      // Check pitch status and ownership
-      const pitchDoc = await firestore.collection('pitches').doc(pitchId).get();
-
-      if (!pitchDoc.exists) {
-        return res.status(404).json({ error: 'Pitch not found' });
-      }
-
-      const pitchData = pitchDoc.data() as {
-        status: string;
-        talentId: string;
-        recruiterId: string;
-        [key: string]: any;
-      };
-
-      if (pitchData.status !== 'accepted') {
-        return res.status(403).json({
-          error: 'Cannot send messages. Pitch must have status "accepted".',
-        });
-      }
-
-      // Check participant ownership
-      const isTalent = pitchData.talentId === uid;
-      const isRecruiter = pitchData.recruiterId === uid;
-
-      if (!isTalent && !isRecruiter) {
-        return res.status(403).json({
-          error: 'Permission denied. You are not a participant in this pitch.',
-        });
-      }
-
-      const { body } = req.body;
-
+      const { pitchId } = req.params as { pitchId: string };
+      const bodyRaw = typeof req.body?.body === 'string' ? req.body.body : '';
+      const body = sanitizeMessageBody(bodyRaw);
       if (!body) {
         return res.status(400).json({ error: 'Message body is required' });
       }
 
-      const messageId = `message_${uid}_${Date.now()}`;
+      const pitchDoc = await firestore.collection('pitches').doc(pitchId).get();
+      if (!pitchDoc.exists) return res.status(404).json({ error: 'Pitch not found' });
+      const pitch = (pitchDoc.data() || {}) as Record<string, any>;
 
-      await firestore.collection('messages').doc(messageId).set({
-        pitchId,
-        senderId: uid,
-        senderRole: userRole,
-        body,
-        status: 'unread',
-        createdAt: new Date().toISOString(),
-      });
+      if (pitch.status !== 'accepted') {
+        return res.status(403).json({ error: 'Cannot send messages. Pitch must be accepted.' });
+      }
 
-      return res.status(201).json({
-        messageId,
+      const isTalent = pitch.talentId === uid;
+      const isRecruiter = pitch.recruiterId === uid;
+      // company_admin may participate if they belong to the same company as the pitch
+      const isCompanyAdmin = role === 'company_admin' && !!req.user?.companyId && pitch.companyId === req.user.companyId;
+      if (!isTalent && !isRecruiter && !isCompanyAdmin) {
+        return res.status(403).json({ error: 'Permission denied. You are not a participant in this pitch.' });
+      }
+
+      const now = new Date().toISOString();
+      const messageId = `msg_${crypto.randomUUID()}`;
+      const message = {
+        id: messageId,
         pitchId,
-        senderId: uid,
-        role: userRole,
+        senderUid: uid,
+        senderRole: role,
+        senderName: typeof req.user?.email === 'string' ? req.user.email : uid,
         body,
-      });
+        createdAt: now,
+      };
+
+      await firestore
+        .collection('conversations')
+        .doc(pitchId)
+        .collection('messages')
+        .doc(messageId)
+        .set(message, { merge: false });
+
+      return res.status(201).json(message);
     } catch (error) {
       next(error);
     }
