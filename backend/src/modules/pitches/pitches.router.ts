@@ -13,20 +13,29 @@ import { firestore } from '../../config/firebase';
 import { writeAuditLog } from '../../utils/auditLogger';
 import { sanitizeMessageBody } from '../../utils/sanitize';
 import {
+  createPitchNoteBodySchema,
+  createPitchNoteParamsSchema,
   createPitchSchema,
   getPitchesQuerySchema,
   respondPitchBodySchema,
   respondPitchParamsSchema,
   sendMessageBodySchema,
   sendMessageParamsSchema,
+  updatePitchStageBodySchema,
+  updatePitchStageParamsSchema,
 } from './pitches.schema';
 
 const router = Router();
 
-function toPitch(doc: FirebaseFirestore.DocumentSnapshot, talentPrivate?: Record<string, any> | null) {
+function toPitch(
+  doc: FirebaseFirestore.DocumentSnapshot,
+  talentPrivate?: Record<string, any> | null,
+  options?: { includeInternal?: boolean }
+) {
   const data = (doc.data() || {}) as Record<string, any>;
   const status = data.status === 'accepted' || data.status === 'declined' || data.status === 'expired' ? data.status : 'pending';
   const compensation = data.compensation && typeof data.compensation === 'object' ? data.compensation : {};
+  const includeInternal = options?.includeInternal === true;
 
   const pitch: Record<string, any> = {
     id: doc.id,
@@ -50,6 +59,9 @@ function toPitch(doc: FirebaseFirestore.DocumentSnapshot, talentPrivate?: Record
     pitchMessage: typeof data.pitchMessage === 'string' ? data.pitchMessage : '',
     status,
     ...(typeof data.responseNote === 'string' && data.responseNote ? { responseNote: data.responseNote } : {}),
+    ...(typeof data.pipelineStage === 'string' ? { pipelineStage: data.pipelineStage } : {}),
+    ...(typeof data.stageUpdatedAt === 'string' ? { stageUpdatedAt: data.stageUpdatedAt } : {}),
+    ...(typeof data.stageUpdatedBy === 'string' ? { stageUpdatedBy: data.stageUpdatedBy } : {}),
     createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
     updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
   };
@@ -58,6 +70,23 @@ function toPitch(doc: FirebaseFirestore.DocumentSnapshot, talentPrivate?: Record
   if (status === 'accepted' && talentPrivate) {
     if (typeof talentPrivate.fullName === 'string') pitch.talentName = talentPrivate.fullName;
     if (typeof talentPrivate.email === 'string') pitch.talentEmail = talentPrivate.email;
+  }
+
+  // Internal HR notes/ratings are company-only and MUST NEVER be returned to talent.
+  if (includeInternal) {
+    if (typeof data.hrRating === 'number') pitch.hrRating = data.hrRating;
+    if (Array.isArray(data.internalNotes)) {
+      pitch.internalNotes = data.internalNotes
+        .filter((n: unknown) => n && typeof n === 'object')
+        .map((n: any) => ({
+          id: typeof n.id === 'string' ? n.id : '',
+          note: typeof n.note === 'string' ? n.note : '',
+          ...(typeof n.rating === 'number' ? { rating: n.rating } : {}),
+          authorUid: typeof n.authorUid === 'string' ? n.authorUid : '',
+          companyId: typeof n.companyId === 'string' ? n.companyId : '',
+          createdAt: typeof n.createdAt === 'string' ? n.createdAt : '',
+        }));
+    }
   }
 
   return pitch;
@@ -190,6 +219,7 @@ router.get(
       }
 
       const snap = await query.get();
+      const includeInternal = role === 'recruiter' || role === 'company_admin';
       const pitches = await Promise.all(
         snap.docs.map(async (doc) => {
           const data = doc.data() as Record<string, any>;
@@ -198,7 +228,7 @@ router.get(
             const privateDoc = await firestore.collection('talent_private').doc(data.talentId).get();
             if (privateDoc.exists) talentPrivate = privateDoc.data() as Record<string, any>;
           }
-          return toPitch(doc, talentPrivate);
+          return toPitch(doc, talentPrivate, { includeInternal });
         })
       );
 
@@ -339,6 +369,130 @@ router.post(
         .set(message, { merge: false });
 
       return res.status(201).json(message);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// PATCH /api/v1/pitches/:id/stage (recruiter, company_admin)
+router.patch(
+  '/pitches/:id/stage',
+  verifyToken,
+  requireRole(['recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(updatePitchStageParamsSchema, 'params'),
+  validate(updatePitchStageBodySchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user?.uid;
+      const companyId = req.user?.companyId;
+      if (!uid || !companyId) {
+        return res.status(403).json({ error: 'Company context required' });
+      }
+
+      const { id } = req.params as { id: string };
+      const { pipelineStage } = req.body as {
+        pipelineStage: 'shortlisted' | 'interviewing' | 'offer' | 'rejected' | 'hired';
+      };
+
+      const pitchRef = firestore.collection('pitches').doc(id);
+      const pitchDoc = await pitchRef.get();
+      if (!pitchDoc.exists) return res.status(404).json({ error: 'Pitch not found' });
+
+      const pitch = (pitchDoc.data() || {}) as Record<string, any>;
+      if (pitch.companyId !== companyId) {
+        return res.status(403).json({ error: 'Permission denied. Pitch does not belong to your company.' });
+      }
+      if (pitch.status !== 'accepted') {
+        return res.status(403).json({ error: 'Pitch must be accepted before it can be moved in the shortlist/ATS pipeline.' });
+      }
+
+      const now = new Date().toISOString();
+      await pitchRef.set(
+        {
+          pipelineStage,
+          stageUpdatedAt: now,
+          stageUpdatedBy: uid,
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+
+      const updatedDoc = await pitchRef.get();
+      let talentPrivate: Record<string, any> | null = null;
+      if (typeof pitch.talentId === 'string') {
+        const privateDoc = await firestore.collection('talent_private').doc(pitch.talentId).get();
+        if (privateDoc.exists) talentPrivate = privateDoc.data() as Record<string, any>;
+      }
+
+      return res.status(200).json(toPitch(updatedDoc, talentPrivate, { includeInternal: true }));
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/pitches/:id/notes (recruiter, company_admin)
+router.post(
+  '/pitches/:id/notes',
+  verifyToken,
+  requireRole(['recruiter', 'company_admin']),
+  combinedRateLimiter,
+  validate(createPitchNoteParamsSchema, 'params'),
+  validate(createPitchNoteBodySchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user?.uid;
+      const companyId = req.user?.companyId;
+      if (!uid || !companyId) {
+        return res.status(403).json({ error: 'Company context required' });
+      }
+
+      const { id } = req.params as { id: string };
+      const { rating, note } = req.body as { rating?: number; note: string };
+
+      const pitchRef = firestore.collection('pitches').doc(id);
+      const pitchDoc = await pitchRef.get();
+      if (!pitchDoc.exists) return res.status(404).json({ error: 'Pitch not found' });
+
+      const pitch = (pitchDoc.data() || {}) as Record<string, any>;
+      if (pitch.companyId !== companyId) {
+        return res.status(403).json({ error: 'Permission denied. Pitch does not belong to your company.' });
+      }
+      if (pitch.status !== 'accepted') {
+        return res.status(403).json({ error: 'Pitch must be accepted before adding internal HR notes/ratings.' });
+      }
+
+      const now = new Date().toISOString();
+      const noteEntry: Record<string, unknown> = {
+        id: `note_${crypto.randomUUID()}`,
+        note: note.trim(),
+        ...(typeof rating === 'number' ? { rating } : {}),
+        authorUid: uid,
+        companyId,
+        createdAt: now,
+      };
+
+      const existingNotes = Array.isArray(pitch.internalNotes) ? pitch.internalNotes : [];
+      const updates: Record<string, unknown> = {
+        internalNotes: [...existingNotes, noteEntry],
+        updatedAt: now,
+      };
+      if (typeof rating === 'number') {
+        updates.hrRating = rating;
+      }
+
+      await pitchRef.set(updates, { merge: true });
+
+      const updatedDoc = await pitchRef.get();
+      let talentPrivate: Record<string, any> | null = null;
+      if (typeof pitch.talentId === 'string') {
+        const privateDoc = await firestore.collection('talent_private').doc(pitch.talentId).get();
+        if (privateDoc.exists) talentPrivate = privateDoc.data() as Record<string, any>;
+      }
+
+      return res.status(201).json(toPitch(updatedDoc, talentPrivate, { includeInternal: true }));
     } catch (error) {
       next(error);
     }

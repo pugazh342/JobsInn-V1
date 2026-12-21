@@ -150,6 +150,17 @@ export interface CompensationRange {
   period: 'annual' | 'monthly';
 }
 
+export type PipelineStage = 'shortlisted' | 'interviewing' | 'offer' | 'rejected' | 'hired';
+
+export interface InternalPitchNote {
+  id: string;
+  note: string;
+  rating?: number;
+  authorUid: string;
+  companyId: string;
+  createdAt: string;
+}
+
 export interface Pitch {
   id: string;
   talentId: string;
@@ -168,6 +179,11 @@ export interface Pitch {
   compensation: CompensationRange;
   pitchMessage: string;
   status: PitchStatus;
+  pipelineStage?: PipelineStage;
+  stageUpdatedAt?: string;
+  stageUpdatedBy?: string;
+  hrRating?: number;
+  internalNotes?: InternalPitchNote[];
   responseNote?: string;
   createdAt: string;
   updatedAt: string;
@@ -185,6 +201,15 @@ export interface CreatePitchPayload {
 export interface RespondPitchPayload {
   decision: PitchResponseAction;
   note?: string;
+}
+
+export interface UpdatePitchStagePayload {
+  pipelineStage: PipelineStage;
+}
+
+export interface CreatePitchNotePayload {
+  rating?: number;
+  note: string;
 }
 
 export interface ResumeUrlResponse {

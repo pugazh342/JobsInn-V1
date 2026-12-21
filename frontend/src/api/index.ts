@@ -12,6 +12,8 @@ export {
   useRecruiterPitchesQuery,
   useCreatePitchMutation,
   usePitchResumeUrlMutation,
+  useUpdatePitchStageMutation,
+  useCreatePitchNoteMutation,
   useMyCompanyQuery,
   useCompanyRecruitersQuery,
   useInviteRecruiterMutation,

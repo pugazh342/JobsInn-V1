@@ -9,6 +9,7 @@ import type {
   ChatMessage,
   Company,
   CreatePitchPayload,
+  CreatePitchNotePayload,
   DiscoveryTalentFilters,
   OnboardPayload,
   OnboardResponse,
@@ -20,6 +21,7 @@ import type {
   SendMessagePayload,
   TalentProfile,
   UpdateCompanyProfilePayload,
+  UpdatePitchStagePayload,
   UpdateTalentProfilePayload,
   VerifyCompanyPayload,
 } from '@/types';
@@ -90,6 +92,20 @@ export const jobsInnApi = {
   getPitchResumeUrl(pitchId: string): Promise<ResumeUrlResponse> {
     return apiClient.get<ResumeUrlResponse>(
       `/api/v1/pitches/${encodeURIComponent(pitchId)}/resume-url`,
+    );
+  },
+
+  updatePitchStage(pitchId: string, payload: UpdatePitchStagePayload): Promise<Pitch> {
+    return apiClient.patch<Pitch>(
+      `/api/v1/pitches/${encodeURIComponent(pitchId)}/stage`,
+      payload,
+    );
+  },
+
+  createPitchNote(pitchId: string, payload: CreatePitchNotePayload): Promise<Pitch> {
+    return apiClient.post<Pitch>(
+      `/api/v1/pitches/${encodeURIComponent(pitchId)}/notes`,
+      payload,
     );
   },
 

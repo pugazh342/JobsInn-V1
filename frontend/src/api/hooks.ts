@@ -6,12 +6,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { jobsInnApi } from './endpoints';
 import type {
+  CreatePitchNotePayload,
   CreatePitchPayload,
   DiscoveryTalentFilters,
   OnboardPayload,
   RespondPitchPayload,
   SendMessagePayload,
   UpdateCompanyProfilePayload,
+  UpdatePitchStagePayload,
   UpdateTalentProfilePayload,
   VerifyCompanyPayload,
 } from '@/types';
@@ -155,6 +157,28 @@ export function useCreatePitchMutation() {
 export function usePitchResumeUrlMutation() {
   return useMutation({
     mutationFn: (pitchId: string) => jobsInnApi.getPitchResumeUrl(pitchId),
+  });
+}
+
+export function useUpdatePitchStageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pitchId, payload }: { pitchId: string; payload: UpdatePitchStagePayload }) =>
+      jobsInnApi.updatePitchStage(pitchId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiterPitches });
+    },
+  });
+}
+
+export function useCreatePitchNoteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pitchId, payload }: { pitchId: string; payload: CreatePitchNotePayload }) =>
+      jobsInnApi.createPitchNote(pitchId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiterPitches });
+    },
   });
 }
 

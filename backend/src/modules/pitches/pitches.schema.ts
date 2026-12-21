@@ -46,3 +46,28 @@ export const sendMessageBodySchema = z
     body: z.string().trim().min(1).max(2000),
   })
   .strict();
+
+export const updatePitchStageParamsSchema = z
+  .object({
+    id: z.string().trim().min(1),
+  })
+  .strict();
+
+export const updatePitchStageBodySchema = z
+  .object({
+    pipelineStage: z.enum(['shortlisted', 'interviewing', 'offer', 'rejected', 'hired']),
+  })
+  .strict();
+
+export const createPitchNoteParamsSchema = z
+  .object({
+    id: z.string().trim().min(1),
+  })
+  .strict();
+
+export const createPitchNoteBodySchema = z
+  .object({
+    rating: z.number().int().min(1).max(5).optional(),
+    note: z.string().trim().min(1).max(1000),
+  })
+  .strict();
