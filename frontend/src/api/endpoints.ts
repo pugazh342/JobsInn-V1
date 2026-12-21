@@ -19,6 +19,7 @@ import type {
   ResumeUrlResponse,
   SendMessagePayload,
   TalentProfile,
+  UpdateCompanyProfilePayload,
   UpdateTalentProfilePayload,
   VerifyCompanyPayload,
 } from '@/types';
@@ -67,6 +68,9 @@ export const jobsInnApi = {
         query: filters.query,
         skills: filters.skills,
         experienceLevel: filters.experienceLevel,
+        talentType: filters.talentType,
+        opportunityType: filters.opportunityType,
+        noticePeriod: filters.noticePeriod,
         availability: filters.availability,
         remotePreference: filters.remotePreference,
         minComp: filters.minComp,
@@ -92,6 +96,10 @@ export const jobsInnApi = {
   // Company Admin Portal
   getMyCompany(): Promise<Company> {
     return apiClient.get<Company>('/api/v1/companies/me');
+  },
+
+  updateMyCompany(payload: UpdateCompanyProfilePayload): Promise<Company> {
+    return apiClient.patch<Company>('/api/v1/companies/me', payload);
   },
 
   getCompanyRecruiters(): Promise<RecruiterMember[]> {

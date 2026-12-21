@@ -52,6 +52,7 @@ export function RecruiterPortalPage() {
   const [searchText, setSearchText] = useState('');
   const [skillsFilter, setSkillsFilter] = useState('');
   const [levelFilter, setLevelFilter] = useState<ExperienceLevel | ''>('');
+  const [noticePeriodFilter, setNoticePeriodFilter] = useState<'immediate' | '15d' | '30d' | '60d' | '90d' | ''>('');
   const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityStatus | ''>('');
   const [remoteFilter, setRemoteFilter] = useState<'remote' | 'hybrid' | 'onsite' | ''>('');
   const [appliedFilters, setAppliedFilters] = useState<DiscoveryTalentFilters>({});
@@ -87,6 +88,8 @@ export function RecruiterPortalPage() {
       query: searchText.trim() || undefined,
       skills: skillsFilter.trim() || undefined,
       experienceLevel: levelFilter,
+      talentType: levelFilter,
+      noticePeriod: noticePeriodFilter,
       availability: availabilityFilter,
       remotePreference: remoteFilter,
     });
@@ -222,7 +225,7 @@ export function RecruiterPortalPage() {
         <div className="space-y-6">
           <form
             onSubmit={handleApplyFilters}
-            className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-6"
+            className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8"
           >
             <div className="lg:col-span-2">
               <label className="block text-xs font-semibold text-slate-600">Keyword</label>
@@ -245,15 +248,32 @@ export function RecruiterPortalPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600">Track</label>
+              <label className="block text-xs font-semibold text-slate-600">Talent Track</label>
               <select
                 value={levelFilter}
                 onChange={(e) => setLevelFilter(e.target.value as ExperienceLevel | '')}
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               >
-                <option value="">All levels</option>
+                <option value="">All</option>
                 <option value="student">Student</option>
                 <option value="experienced">Experienced</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600">Notice Period</label>
+              <select
+                value={noticePeriodFilter}
+                onChange={(e) =>
+                  setNoticePeriodFilter(e.target.value as 'immediate' | '15d' | '30d' | '60d' | '90d' | '')
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="">Any</option>
+                <option value="immediate">Immediate</option>
+                <option value="15d">15 days</option>
+                <option value="30d">30 days</option>
+                <option value="60d">60 days</option>
+                <option value="90d">90 days</option>
               </select>
             </div>
             <div>
@@ -271,7 +291,7 @@ export function RecruiterPortalPage() {
                 <option value="onsite">On-site</option>
               </select>
             </div>
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
               <select
                 value={availabilityFilter}
                 onChange={(e) =>
@@ -347,6 +367,21 @@ export function RecruiterPortalPage() {
                       </span>
                     ))}
                   </div>
+
+                  {(card.opportunityType || card.noticePeriod) && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {card.opportunityType && (
+                        <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                          {card.opportunityType === 'full_time' ? 'Full-time' : card.opportunityType === 'internship' ? 'Internship' : 'Internship / Full-time'}
+                        </span>
+                      )}
+                      {card.noticePeriod && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                          Notice: {card.noticePeriod}
+                        </span>
+                      )}
+                    </div>
+                  )}
 
                   <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
                     <div className="flex items-center justify-between text-xs text-slate-600">

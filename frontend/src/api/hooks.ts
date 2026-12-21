@@ -11,6 +11,7 @@ import type {
   OnboardPayload,
   RespondPitchPayload,
   SendMessagePayload,
+  UpdateCompanyProfilePayload,
   UpdateTalentProfilePayload,
   VerifyCompanyPayload,
 } from '@/types';
@@ -181,6 +182,16 @@ export function useInviteRecruiterMutation() {
       jobsInnApi.inviteRecruiter(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.companyRecruiters });
+    },
+  });
+}
+
+export function useUpdateCompanyProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateCompanyProfilePayload) => jobsInnApi.updateMyCompany(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCompany });
     },
   });
 }

@@ -15,6 +15,7 @@ export {
   useMyCompanyQuery,
   useCompanyRecruitersQuery,
   useInviteRecruiterMutation,
+  useUpdateCompanyProfileMutation,
   useAdminCompaniesQuery,
   useVerifyCompanyMutation,
   useSendMessageMutation,

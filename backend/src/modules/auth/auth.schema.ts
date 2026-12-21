@@ -20,6 +20,7 @@ export const userProfileSchema = z.object({
   headline: z.string().max(200).optional(),
   skills: z.array(z.string()).default([]),
   experienceLevel: z.enum(['student', 'experienced']).optional(),
+  talentType: z.enum(['student', 'experienced']).optional(),
   availability: z.enum(['active', 'open', 'paused']).optional(),
   locationPreference: z.string().optional(),
   remoteOnly: z.enum(['remote', 'hybrid', 'onsite']).optional(),
@@ -33,6 +34,14 @@ export const userProfileSchema = z.object({
   website: z.string().url().optional(),
   blockedDomains: z.array(z.string()).default([]),
   resumeFileName: z.string().optional(),
+  // V2 talent fields (backward-compatible / optional)
+  college: z.string().trim().max(200).optional(),
+  graduationYear: z.number().int().min(1990).max(2040).optional(),
+  cgpa: z.number().min(0).max(10).optional(),
+  projectLinks: z.array(z.string().url()).max(3).optional(),
+  opportunityType: z.enum(['internship', 'full_time', 'both']).optional(),
+  noticePeriod: z.enum(['immediate', '15d', '30d', '60d', '90d']).optional(),
+  buyoutNegotiable: z.boolean().optional(),
 });
 
 export type UserProfileInput = z.infer<typeof userProfileSchema>;
