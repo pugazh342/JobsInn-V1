@@ -17,6 +17,9 @@ import talentProfileRouter from './modules/talent/talent.profile.router';
 
 const app = express();
 
+// Behind InstaBox/reverse proxy; required so express-rate-limit reads X-Forwarded-For safely.
+app.set('trust proxy', 1);
+
 // Security middleware - apply in specified order: verifyToken → requireRole → rateLimiter → validate(schema)
 // For now, we set up the foundation; verifyToken will be applied per-route
 

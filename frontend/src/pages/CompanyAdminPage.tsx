@@ -80,7 +80,7 @@ export function CompanyAdminPage() {
           )}
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
+            <div className="flex min-w-0 items-start gap-3">
               {company.verificationStatus === 'verified' ? (
                 <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
               ) : company.verificationStatus === 'rejected' ? (
@@ -88,11 +88,19 @@ export function CompanyAdminPage() {
               ) : (
                 <Clock className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
               )}
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-lg font-bold text-slate-900">{company.name}</h2>
-                  <VerificationStatusBadge status={company.verificationStatus} />
+              <div className="min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5">
+                  <h2 className="min-w-0 break-words text-lg font-bold text-slate-900">
+                    {company.name || 'Company'}
+                  </h2>
+                  <span className="shrink-0">
+                    <VerificationStatusBadge status={company.verificationStatus} />
+                  </span>
                 </div>
+                <p className="mt-1 break-all text-xs text-slate-500">
+                  <span className="font-medium text-slate-600">Company ID:</span>{' '}
+                  <span className="font-mono">{company.id}</span>
+                </p>
                 <p className="mt-1 text-sm text-slate-700">
                   {company.verificationStatus === 'verified'
                     ? 'Your company is verified. Recruiters can search anonymized talent and send pitches.'
@@ -109,10 +117,10 @@ export function CompanyAdminPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-6 text-xs text-slate-600">
-              <div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-600">
+              <div className="min-w-0">
                 <span className="block font-medium text-slate-500">Domain</span>
-                <span className="font-semibold text-slate-900">{company.domain || '—'}</span>
+                <span className="break-all font-semibold text-slate-900">{company.domain || '-'}</span>
               </div>
               <div>
                 <span className="block font-medium text-slate-500">Daily pitch limit</span>

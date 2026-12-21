@@ -23,18 +23,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Owner-only reads; writes denied (backend Admin SDK only).
+    // Sensitive collections: direct client reads/writes denied (backend Admin SDK only).
     match /users/{uid} {
-      allow read: if isOwner(uid);
-      allow write: if false;
-    }
-
-    match /talent_public/{uid} {
-      allow read: if isOwner(uid);
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /talent_private/{uid} {
+      allow read, write: if false;
+    }
+
+    match /companies/{companyId} {
+      allow read, write: if false;
+    }
+
+    // Owner-only read for anonymized public profile; writes denied (backend Admin SDK only).
+    match /talent_public/{uid} {
       allow read: if isOwner(uid);
       allow write: if false;
     }

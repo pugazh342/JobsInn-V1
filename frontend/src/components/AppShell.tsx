@@ -44,17 +44,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-8">
-            <Link to="/" className="flex items-center gap-2.5 text-slate-900">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-8">
+            <Link to="/" className="flex min-w-0 items-center gap-2.5 text-slate-900">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
                 <Sparkles className="h-5 w-5" />
               </span>
-              <div className="leading-tight">
+              <div className="min-w-0 leading-tight">
                 <span className="block text-base font-bold tracking-tight">JobsInn</span>
-                <span className="block text-[11px] font-medium text-slate-500">
+                <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
                   Reverse-Pitch Hiring
                 </span>
               </div>
@@ -111,7 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile navigation parity */}
         {visibleLinks.length > 0 && (
           <nav
-            className="flex items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2 md:hidden"
+            className="flex max-w-full items-center gap-1 overflow-x-auto border-t border-slate-100 px-4 py-2 md:hidden"
             aria-label="Mobile navigation"
           >
             {visibleLinks.map((item) => {

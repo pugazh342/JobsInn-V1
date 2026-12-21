@@ -41,6 +41,52 @@ function toRecruiterMember(doc: FirebaseFirestore.DocumentSnapshot): {
   };
 }
 
+// GET /api/v1/companies/me
+// Authenticated recruiter/company_admin gets their own company (from token companyId).
+router.get(
+  '/companies/me',
+  verifyToken,
+  requireRole(['company_admin', 'recruiter']),
+  combinedRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const companyId = req.user?.companyId;
+      if (!companyId) {
+        return res.status(403).json({ error: 'Company context required' });
+      }
+
+      const companyDoc = await firestore.collection('companies').doc(companyId).get();
+      if (!companyDoc.exists) {
+        return res.status(404).json({ error: 'Company not found' });
+      }
+
+      const data = companyDoc.data() || {};
+      return res.status(200).json({
+        id: companyDoc.id,
+        name: typeof data.name === 'string' ? data.name : '',
+        domain: typeof data.domain === 'string' ? data.domain : '',
+        ...(typeof data.industry === 'string' && data.industry ? { industry: data.industry } : {}),
+        ...(typeof data.size === 'string' && data.size ? { size: data.size } : {}),
+        ...(typeof data.website === 'string' && data.website ? { website: data.website } : {}),
+        ...(typeof data.logoUrl === 'string' && data.logoUrl ? { logoUrl: data.logoUrl } : {}),
+        verificationStatus:
+          data.verificationStatus === 'verified' || data.verificationStatus === 'rejected'
+            ? data.verificationStatus
+            : 'pending',
+        ...(typeof data.verificationNote === 'string' && data.verificationNote
+          ? { verificationNote: data.verificationNote }
+          : {}),
+        dailyPitchLimit: typeof data.dailyPitchLimit === 'number' ? data.dailyPitchLimit : 100,
+        ...(typeof data.recruiterCount === 'number' ? { recruiterCount: data.recruiterCount } : {}),
+        createdAt: typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString(),
+        updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 // GET /api/v1/companies/me/recruiters
 // company_admin gets recruiters belonging to their company (from token/companyId).
 router.get(
