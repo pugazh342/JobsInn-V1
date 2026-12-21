@@ -6,7 +6,14 @@
  */
 
 import { Request, Response, NextFunction, RequestHandler } from 'express';
-import { admin, firestore } from '../config/firebase';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import { admin } from '../config/firebase';
+
+type JobsInnDecodedIdToken = DecodedIdToken & {
+  role?: 'talent' | 'recruiter' | 'company_admin' | 'platform_admin';
+  companyId?: string;
+  email_verified?: boolean;
+};
 
 export const verifyToken: RequestHandler = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -22,19 +29,16 @@ export const verifyToken: RequestHandler = async (req: Request, res: Response, n
       return res.status(401).json({ error: 'Missing token' });
     }
 
-    const decoded = await admin.auth().verifyIdToken(token);
+    const decoded = await admin.auth().verifyIdToken(token) as JobsInnDecodedIdToken;
 
-    // Read role and companyId strictly from decodedToken (Firebase Custom Claims)
-    // Never trust a role or companyId field sent in a request body
-    // Firestore lookups are avoided; custom claims are set server-side during onboarding
-    const customClaims = decoded.customClaims || {};
-
+    // Read role and companyId strictly from top-level decoded token claims.
+    // Firebase Admin SDK exposes custom claims at top-level (not decoded.customClaims).
     req.user = {
       uid: decoded.uid,
       email: decoded.email,
       emailVerified: decoded.email_verified === true,
-      role: customClaims.role,
-      companyId: customClaims.companyId,
+      role: decoded.role,
+      companyId: decoded.companyId,
     };
 
     next();

@@ -1,5 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 import { admin } from '../config/firebase';
+
+type JobsInnDecodedIdToken = DecodedIdToken & {
+  role?: 'talent' | 'recruiter' | 'company_admin' | 'platform_admin';
+  companyId?: string;
+  email_verified?: boolean;
+};
 
 /**
  * Requires a fresh (non-revoked) Firebase ID token.
@@ -19,20 +26,19 @@ export async function requireFreshAuth(req: Request, res: Response, next: NextFu
   }
 
   try {
-    const decoded = await admin.auth().verifyIdToken(token, true);
+    const decoded = await admin.auth().verifyIdToken(token, true) as JobsInnDecodedIdToken;
     if (req.user && decoded.uid !== req.user.uid) {
       res.status(403).json({ error: 'Token does not match authenticated user.' });
       return;
     }
     // Preserve/ensure req.user fields identically to verifyToken.
     if (!req.user) {
-      const customClaims = (decoded as any).customClaims || {};
       req.user = {
         uid: decoded.uid,
         email: decoded.email,
-        emailVerified: (decoded as any).email_verified === true,
-        role: customClaims.role,
-        companyId: customClaims.companyId,
+        emailVerified: decoded.email_verified === true,
+        role: decoded.role,
+        companyId: decoded.companyId,
       };
     }
     next();

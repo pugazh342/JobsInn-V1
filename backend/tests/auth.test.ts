@@ -146,6 +146,28 @@ describe('Auth Onboarding Endpoint', () => {
     });
   });
 
+    it('ignores bogus nested customClaims and reads top-level role/companyId (regression)', async () => {
+      // Regression: Firebase Admin SDK puts custom claims at top-level, not nested customClaims.
+      mockVerifyIdToken.mockResolvedValueOnce({
+        uid: 'user-nested-claims',
+        email: 'nested@example.com',
+        email_verified: true,
+        customClaims: { role: 'platform_admin', companyId: 'evil-company' },
+      });
+      mockGetUser.mockResolvedValueOnce({});
+
+      const response = await request(app)
+        .post('/api/v1/auth/onboard')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ role: 'talent' });
+
+      // Should be treated as no existing role (top-level role missing), not as platform_admin.
+      expect(response.status).toBe(201);
+      expect(response.body).toHaveProperty('message', 'Onboarding successful');
+      expect(response.body.user).toMatchObject({ uid: 'user-nested-claims', role: 'talent' });
+      expect(response.body.user.companyId).toBeUndefined();
+    });
+
   describe('GET /health', () => {
     it('should return 200 with status ok', async () => {
       const response = await request(app).get('/health');

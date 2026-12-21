@@ -22,7 +22,8 @@ function authAs(user: { uid: string; role: string; companyId?: string; email?: s
     uid: user.uid,
     email: user.email ?? `${user.uid}@example.com`,
     email_verified: user.emailVerified ?? true,
-    customClaims: { role: user.role, companyId: user.companyId },
+    role: user.role,
+    companyId: user.companyId,
   });
 }
 

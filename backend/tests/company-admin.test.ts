@@ -42,9 +42,11 @@ function mockAuthUser(user: { uid: string; email?: string; role?: string; compan
   mockVerifyIdToken.mockResolvedValue({
     uid: user.uid,
     email: user.email ?? `${user.uid}@example.com`,
-    customClaims: { role: user.role, companyId: user.companyId },
+    email_verified: true,
+    role: user.role,
+    companyId: user.companyId,
   });
-  // verifyToken reads role/companyId from decoded custom claims (no Firestore user-doc lookup).
+  // verifyToken reads role/companyId from top-level decoded token claims (no Firestore user-doc lookup).
 }
 
 describe('Company & Platform Admin routes', () => {
