@@ -24,6 +24,36 @@ export const uidRateLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Stricter OTP rate limiter (per-IP)
+export const otpIpRateLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 10,
+  message: { error: 'Too many OTP requests from this IP, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Stricter OTP rate limiter (per-UID, in-memory fallback layer; DB enforces authoritative limits)
+export const otpUidRateLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 10,
+  keyGenerator: (req: Request) => req.user?.uid || req.ip || 'unknown',
+  message: { error: 'Too many OTP requests for this account, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Combined stricter limiter for OTP endpoints
+export const otpRateLimiter = (req: Request, res: Response, next: NextFunction) => {
+  otpIpRateLimiter(req, res, () => {
+    if (req.user) {
+      otpUidRateLimiter(req, res, next);
+    } else {
+      next();
+    }
+  });
+};
+
 // Combined middleware - applies both IP and UID rate limiting
 export const combinedRateLimiter = (req: Request, res: Response, next: NextFunction) => {
   // Apply IP rate limiter first
@@ -40,5 +70,8 @@ export const combinedRateLimiter = (req: Request, res: Response, next: NextFunct
 export default {
   ipRateLimiter,
   uidRateLimiter,
+  otpIpRateLimiter,
+  otpUidRateLimiter,
+  otpRateLimiter,
   combinedRateLimiter,
 };

@@ -30,6 +30,7 @@ import {
   useUpdateTalentProfileMutation,
 } from '@/api';
 import { ConsentChatPanel } from '@/components/ConsentChatPanel';
+import { AccountDangerZone } from '@/components/AccountDangerZone';
 import { PitchStatusBadge } from '@/components/StatusBadge';
 import { formatCompensation, formatDateTime } from '@/lib/format';
 import type { AvailabilityStatus, ExperienceLevel, Pitch } from '@/types';
@@ -56,6 +57,11 @@ export function TalentPortalPage() {
   const [university, setUniversity] = useState('');
   const [graduationYear, setGraduationYear] = useState('');
   const [yearsOfExperience, setYearsOfExperience] = useState('');
+  const [cgpa, setCgpa] = useState('');
+  const [projectLinks, setProjectLinks] = useState<string[]>(['', '', '']);
+  const [opportunityType, setOpportunityType] = useState<'internship' | 'full_time' | 'both'>('both');
+  const [noticePeriod, setNoticePeriod] = useState<'immediate' | '15d' | '30d' | '60d' | '90d'>('30d');
+  const [buyoutNegotiable, setBuyoutNegotiable] = useState(false);
   const [skillsText, setSkillsText] = useState('');
   const [locationsText, setLocationsText] = useState('');
   const [remotePreference, setRemotePreference] = useState<'remote' | 'hybrid' | 'onsite'>(
@@ -71,17 +77,28 @@ export function TalentPortalPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   useEffect(() => {
-    const p = profileQuery.data;
+    const p = profileQuery.data as any;
     if (!p) return;
     setFullName(p.fullName ?? '');
     setPhone(p.phone ?? '');
     setLinkedinUrl(p.linkedinUrl ?? '');
     setGithubUrl(p.githubUrl ?? '');
     setHeadline(p.headline ?? '');
-    setExperienceLevel(p.experienceLevel ?? 'experienced');
-    setUniversity(p.university ?? '');
+    const level = (p.talentType ?? p.experienceLevel ?? 'experienced') as ExperienceLevel;
+    setExperienceLevel(level === 'student' ? 'student' : 'experienced');
+    setUniversity(p.university ?? p.college ?? '');
     setGraduationYear(p.graduationYear ? String(p.graduationYear) : '');
     setYearsOfExperience(p.yearsOfExperience !== undefined ? String(p.yearsOfExperience) : '');
+    setCgpa(p.cgpa !== undefined && p.cgpa !== null ? String(p.cgpa) : '');
+    const links = Array.isArray(p.projectLinks) ? p.projectLinks.filter((x: unknown) => typeof x === 'string') : [];
+    setProjectLinks([links[0] ?? '', links[1] ?? '', links[2] ?? '']);
+    if (p.opportunityType === 'internship' || p.opportunityType === 'full_time' || p.opportunityType === 'both') {
+      setOpportunityType(p.opportunityType);
+    }
+    if (['immediate', '15d', '30d', '60d', '90d'].includes(p.noticePeriod)) {
+      setNoticePeriod(p.noticePeriod);
+    }
+    setBuyoutNegotiable(Boolean(p.buyoutNegotiable));
     setSkillsText((p.skills ?? []).join(', '));
     setLocationsText((p.preferredLocations ?? []).join(', '));
     setRemotePreference(p.remotePreference ?? 'remote');
@@ -103,6 +120,7 @@ export function TalentPortalPage() {
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     setSaveSuccess(false);
+    const cleanedProjectLinks = projectLinks.map((l) => l.trim()).filter(Boolean).slice(0, 3);
     await updateProfileMutation.mutateAsync({
       fullName: fullName.trim(),
       phone: phone.trim() || undefined,
@@ -110,6 +128,7 @@ export function TalentPortalPage() {
       githubUrl: githubUrl.trim() || undefined,
       headline: headline.trim(),
       experienceLevel,
+      talentType: experienceLevel,
       skills: skillsText
         .split(',')
         .map((s) => s.trim())
@@ -119,8 +138,14 @@ export function TalentPortalPage() {
           ? Number(yearsOfExperience)
           : undefined,
       university: experienceLevel === 'student' ? university.trim() || undefined : undefined,
+      college: experienceLevel === 'student' ? university.trim() || undefined : undefined,
       graduationYear:
         experienceLevel === 'student' && graduationYear ? Number(graduationYear) : undefined,
+      cgpa: experienceLevel === 'student' && cgpa ? Number(cgpa) : undefined,
+      projectLinks: experienceLevel === 'student' ? cleanedProjectLinks : [],
+      opportunityType: experienceLevel === 'student' ? opportunityType : undefined,
+      noticePeriod: experienceLevel === 'experienced' ? noticePeriod : undefined,
+      buyoutNegotiable: experienceLevel === 'experienced' ? buyoutNegotiable : undefined,
       preferredLocations: locationsText
         .split(',')
         .map((s) => s.trim())
@@ -132,7 +157,7 @@ export function TalentPortalPage() {
       currency,
       bio: bio.trim() || undefined,
       blockedDomains,
-    });
+    } as any);
     setSaveSuccess(true);
   };
 
@@ -198,6 +223,7 @@ export function TalentPortalPage() {
       </div>
 
       {activeTab === 'profile' ? (
+        <>
         <div className="grid gap-6 lg:grid-cols-3">
           <form onSubmit={handleSaveProfile} className="space-y-6 lg:col-span-2">
             {profileQuery.isError && (
@@ -276,7 +302,7 @@ export function TalentPortalPage() {
                   <>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700">
-                        University / College
+                        College / University
                       </label>
                       <input
                         type="text"
@@ -292,30 +318,117 @@ export function TalentPortalPage() {
                       </label>
                       <input
                         type="number"
-                        min={2020}
-                        max={2035}
+                        min={1990}
+                        max={2040}
                         value={graduationYear}
                         onChange={(e) => setGraduationYear(e.target.value)}
                         placeholder="2027"
                         className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                       />
                     </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">CGPA</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={10}
+                        step="0.01"
+                        value={cgpa}
+                        onChange={(e) => setCgpa(e.target.value)}
+                        placeholder="8.2"
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Opportunity type
+                      </label>
+                      <select
+                        value={opportunityType}
+                        onChange={(e) =>
+                          setOpportunityType(e.target.value as 'internship' | 'full_time' | 'both')
+                        }
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      >
+                        <option value="internship">Internship</option>
+                        <option value="full_time">Full-time</option>
+                        <option value="both">Both</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Project links (up to 3)
+                      </label>
+                      <div className="mt-1.5 grid gap-2 sm:grid-cols-3">
+                        {projectLinks.map((link, index) => (
+                          <input
+                            key={index}
+                            type="url"
+                            value={link}
+                            onChange={(e) => {
+                              const next = [...projectLinks];
+                              next[index] = e.target.value;
+                              setProjectLinks(next);
+                            }}
+                            placeholder={`https://project-${index + 1}.com`}
+                            className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Add GitHub, demo, or portfolio project URLs (optional).
+                      </p>
+                    </div>
                   </>
                 ) : (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Years of experience
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={60}
-                      value={yearsOfExperience}
-                      onChange={(e) => setYearsOfExperience(e.target.value)}
-                      placeholder="4"
-                      className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Years of experience
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        value={yearsOfExperience}
+                        onChange={(e) => setYearsOfExperience(e.target.value)}
+                        placeholder="4"
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Notice period
+                      </label>
+                      <select
+                        value={noticePeriod}
+                        onChange={(e) =>
+                          setNoticePeriod(e.target.value as 'immediate' | '15d' | '30d' | '60d' | '90d')
+                        }
+                        className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                      >
+                        <option value="immediate">Immediate</option>
+                        <option value="15d">15 days</option>
+                        <option value="30d">30 days</option>
+                        <option value="60d">60 days</option>
+                        <option value="90d">90 days</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={buyoutNegotiable}
+                          onChange={(e) => setBuyoutNegotiable(e.target.checked)}
+                          className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                        />
+                        Buyout negotiable
+                      </label>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        Shown to recruiters as a hiring-availability signal (no PII).
+                      </p>
+                    </div>
+                  </>
                 )}
 
                 <div>
@@ -583,9 +696,11 @@ export function TalentPortalPage() {
                 <h2 className="text-base font-semibold text-slate-900">Authenticated PDF Resume</h2>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                Uploaded via a short-lived signature from{' '}
-                <code className="font-mono">/api/v1/resumes/upload-signature</code>. Shared only
+                Uploaded securely through the JobsIn backend (<code className="font-mono">/api/v1/resumes/upload</code>) after server-side PDF checks. Shared only
                 as an expiring link after you accept a pitch.
+              </p>
+              <p className="mt-2 text-[11px] leading-relaxed text-amber-800">
+                Export a clean PDF (no embedded scripts/forms). Canva/LaTeX exports are fine if saved as standard PDF.
               </p>
 
               <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center transition hover:border-indigo-400 hover:bg-indigo-50/40">
@@ -593,10 +708,10 @@ export function TalentPortalPage() {
                 <span className="mt-2 text-sm font-semibold text-slate-900">
                   {resumeUploadMutation.isPending ? 'Uploading…' : 'Choose PDF (max 5 MB)'}
                 </span>
-                <span className="mt-1 text-xs text-slate-500">application/pdf only</span>
+                <span className="mt-1 text-xs text-slate-500">.pdf only • magic-byte &amp; active-content checked</span>
                 <input
                   type="file"
-                  accept="application/pdf"
+                  accept="application/pdf,.pdf"
                   disabled={resumeUploadMutation.isPending}
                   className="sr-only"
                   onChange={(e) => {
@@ -611,7 +726,7 @@ export function TalentPortalPage() {
                 <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                   {resumeUploadMutation.error instanceof Error
                     ? resumeUploadMutation.error.message
-                    : 'Upload failed.'}
+                    : 'Upload failed. Please export a clean PDF and try again.'}
                 </div>
               )}
 
@@ -633,6 +748,9 @@ export function TalentPortalPage() {
             </div>
           </aside>
         </div>
+
+        <AccountDangerZone />
+        </>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className={clsx('space-y-4', selectedChatPitch ? 'lg:col-span-7' : 'lg:col-span-12')}>

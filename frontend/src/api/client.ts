@@ -142,7 +142,7 @@ export const apiClient = {
     return executeRequest<T>(path, { ...options, method: 'PATCH', body }, false);
   },
 
-  delete<T>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
-    return executeRequest<T>(path, { ...options, method: 'DELETE' }, false);
+  delete<T>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T> {
+    return executeRequest<T>(path, { ...options, method: 'DELETE', body }, false);
   },
 };

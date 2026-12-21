@@ -56,5 +56,25 @@ service cloud.firestore {
         && isPitchParticipant(get(/databases/$(database)/documents/pitches/$(pitchId)).data);
       allow write: if false;
     }
+
+    // Notifications: direct client reads/writes denied (backend Admin SDK only).
+    match /notifications/{notificationId} {
+      allow read, write: if false;
+    }
+
+    // Email OTPs: direct client reads/writes denied (backend Admin SDK only).
+    match /email_otps/{uid} {
+      allow read, write: if false;
+    }
+
+    // Consent logs: direct client reads/writes denied (backend Admin SDK only).
+    match /consent_logs/{id} {
+      allow read, write: if false;
+    }
+
+    // Erasure audit: PII-free, direct client reads/writes denied (backend Admin SDK only).
+    match /erasure_audit/{id} {
+      allow read, write: if false;
+    }
   }
 }
