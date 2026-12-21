@@ -42,10 +42,8 @@ router.post(
 
       const body = req.body as { version: 'v1'; functional: boolean; analytics: boolean; marketing: boolean; source?: string };
       const now = new Date().toISOString();
-      const id = `${uid}_${Date.now()}`;
 
-      await firestore.collection('consent_logs').doc(id).set({
-        id,
+      await firestore.collection('consent_logs').add({
         uid,
         version: body.version,
         functional: body.functional === true,
@@ -95,13 +93,21 @@ router.delete(
         ? authHeader.split('Bearer ')[1].trim()
         : '';
       if (!token) return res.status(401).json({ error: 'Authentication required' });
+      let decoded: any;
       try {
-        const decoded = await admin.auth().verifyIdToken(token, true);
-        if (decoded.uid !== uid) {
-          return res.status(403).json({ error: 'Token does not match authenticated user.' });
-        }
+        decoded = await admin.auth().verifyIdToken(token, true);
       } catch {
-        return res.status(401).json({ error: 'Recent authentication required. Please sign in again and retry.' });
+        return res.status(401).json({ error: 'Recent authentication required. Please sign in again and retry.', code: 'REAUTH_REQUIRED' });
+      }
+
+      if (decoded.uid !== uid) {
+        return res.status(403).json({ error: 'Token does not match authenticated user.' });
+      }
+
+      const authTime = typeof decoded.auth_time === 'number' ? decoded.auth_time : 0;
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (!authTime || (nowSec - authTime) > 600) {
+        return res.status(401).json({ error: 'Recent authentication required. Please sign in again.', code: 'REAUTH_REQUIRED' });
       }
 
       // Find resume for deletion.

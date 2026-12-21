@@ -70,22 +70,31 @@ export function assertSafePdfFileName(fileName: string): void {
   if (/[\x00-\x1f\x7f\\\/]/.test(name)) {
     throw new PdfValidationError('PDF_INVALID_NAME', 'Invalid resume file name.');
   }
+
+  const parts = name.split('.').filter(Boolean);
+  const ext = parts[parts.length - 1] || '';
+  const second = parts.length >= 3 ? parts[parts.length - 2] : '';
+
+  // Detect suspicious double extensions before generic extension checks.
+  if (parts.includes('pdf') && ext !== 'pdf') {
+    if (DISALLOWED_SECOND_EXT.has(ext) || DISALLOWED_SECOND_EXT.has(second) || ext === 'pdf') {
+      throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Suspicious double-extension file name was blocked.');
+    }
+    throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Suspicious double-extension file name was blocked.');
+  }
+  if (ext === 'pdf' && parts.length > 2) {
+    if (DISALLOWED_SECOND_EXT.has(second)) {
+      throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Suspicious double-extension file name was blocked.');
+    }
+    throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Files with double extensions are not allowed.');
+  }
+
   if (!name.endsWith('.pdf')) {
     throw new PdfValidationError('PDF_INVALID_NAME', 'Only .pdf resume files are accepted.');
   }
 
-  const parts = name.split('.').filter(Boolean);
   // expected: [something, "pdf"]
   if (parts.length !== 2) {
-    const ext = parts[parts.length - 1];
-    const second = parts.length >= 3 ? parts[parts.length - 2] : '';
-    if (ext === 'pdf' && DISALLOWED_SECOND_EXT.has(second)) {
-      throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Suspicious double-extension file name was blocked.');
-    }
-    // also block any extra extension before pdf like resume.pdf.pdf.exe style handled above; other multi-dot names are suspicious.
-    if (ext === 'pdf' && parts.length > 2) {
-      throw new PdfValidationError('PDF_DOUBLE_EXTENSION', 'Files with double extensions are not allowed.');
-    }
     throw new PdfValidationError('PDF_INVALID_NAME', 'Only a single .pdf extension is allowed.');
   }
 

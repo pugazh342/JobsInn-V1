@@ -8,6 +8,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
+import { requireFreshAuth } from '../../middleware/requireFreshAuth';
 import { validate } from '../../middleware/validate';
 import { combinedRateLimiter } from '../../middleware/rateLimiter';
 import { firestore } from '../../config/firebase';
@@ -80,6 +81,7 @@ router.get(
 router.patch(
   '/admin/companies/:id/verify',
   verifyToken,
+  requireFreshAuth,
   requireRole(['platform_admin']),
   combinedRateLimiter,
   validate(verifyCompanyParamsSchema, 'params'),

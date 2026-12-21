@@ -11,10 +11,12 @@ import {
   UserCheck,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { getToken, deleteToken } from 'firebase/messaging';
 import { useAuth } from '@/auth';
-import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from '@/api';
+import { jobsInnApi, useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from '@/api';
 import { EmailVerificationBanner } from '@/components/EmailVerificationBanner';
-import { CookieSettingsButton } from '@/components/ConsentManager';
+import { CookieSettingsButton, useConsent } from '@/components/ConsentManager';
+import { getFirebaseMessaging, getFirebasePublicConfig } from '@/auth/firebase';
 import { formatDateTime, formatRelativeRole } from '@/lib/format';
 import type { UserRole } from '@/types';
 
@@ -42,6 +44,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement | null>(null);
+  const { consent } = useConsent();
+  const [pushEnabled, setPushEnabled] = useState<boolean>(() => localStorage.getItem('jobsinn_push_enabled_v1') === 'true');
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushError, setPushError] = useState<string | null>(null);
 
   const notificationsQuery = useNotifications(Boolean(user));
   const markReadMutation = useMarkNotificationRead();
@@ -70,6 +76,78 @@ export function AppShell({ children }: { children: ReactNode }) {
   const handleSignOut = async () => {
     await signOut();
     navigate('/login');
+  };
+
+  const getPushSwRegistration = async () => {
+    if (!('serviceWorker' in navigator)) throw new Error('Service workers are not supported in this browser.');
+    const cfg = getFirebasePublicConfig();
+    const params = new URLSearchParams({
+      apiKey: cfg.apiKey || '',
+      authDomain: cfg.authDomain || '',
+      projectId: cfg.projectId || '',
+      storageBucket: cfg.storageBucket || '',
+      messagingSenderId: cfg.messagingSenderId || '',
+      appId: cfg.appId || '',
+    });
+    const swUrl = `/firebase-messaging-sw.js?${params.toString()}`;
+    return navigator.serviceWorker.register(swUrl);
+  };
+
+  const enableBrowserAlerts = async () => {
+    setPushError(null);
+    if (consent?.functional !== true) {
+      setPushError('Enable Functional cookies in Cookie Settings before turning on browser alerts.');
+      return;
+    }
+    if (!('Notification' in window)) {
+      setPushError('Browser notifications are not supported on this device.');
+      return;
+    }
+    setPushBusy(true);
+    try {
+      // Permission is requested only from this explicit user action.
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') {
+        setPushError('Notification permission was not granted.');
+        return;
+      }
+      const messaging = await getFirebaseMessaging();
+      if (!messaging) throw new Error('Push messaging is not available in this browser.');
+      const registration = await getPushSwRegistration();
+      const vapidKey = (import.meta.env.VITE_FIREBASE_VAPID_KEY || '').trim() || undefined;
+      const token = await getToken(messaging, { vapidKey, serviceWorkerRegistration: registration });
+      if (!token) throw new Error('Could not obtain a push token.');
+      await jobsInnApi.registerPushSubscription(token);
+      localStorage.setItem('jobsinn_push_token_v1', token);
+      localStorage.setItem('jobsinn_push_enabled_v1', 'true');
+      setPushEnabled(true);
+    } catch (err: any) {
+      setPushError(err?.message || 'Failed to enable browser alerts.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const disableBrowserAlerts = async () => {
+    setPushError(null);
+    setPushBusy(true);
+    try {
+      const token = localStorage.getItem('jobsinn_push_token_v1');
+      if (token) {
+        try { await jobsInnApi.removePushSubscription(token); } catch { /* best effort */ }
+      }
+      const messaging = await getFirebaseMessaging();
+      if (messaging) {
+        try { await deleteToken(messaging); } catch { /* best effort */ }
+      }
+      localStorage.removeItem('jobsinn_push_token_v1');
+      localStorage.setItem('jobsinn_push_enabled_v1', 'false');
+      setPushEnabled(false);
+    } catch (err: any) {
+      setPushError(err?.message || 'Failed to disable browser alerts.');
+    } finally {
+      setPushBusy(false);
+    }
   };
 
   const handleNotificationClick = async (id: string, read: boolean) => {
@@ -161,6 +239,38 @@ export function AppShell({ children }: { children: ReactNode }) {
                           <CheckCheck className="h-3.5 w-3.5" />
                           Mark all read
                         </button>
+                      </div>
+
+                      <div className="border-b border-slate-100 px-4 py-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-slate-800">Browser alerts</p>
+                            <p className="text-[11px] text-slate-500">Optional. No permission requested until you enable.</p>
+                          </div>
+                          {pushEnabled ? (
+                            <button
+                              type="button"
+                              onClick={() => void disableBrowserAlerts()}
+                              disabled={pushBusy}
+                              className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                            >
+                              {pushBusy ? '...' : 'Disable'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void enableBrowserAlerts()}
+                              disabled={pushBusy}
+                              className="shrink-0 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                              {pushBusy ? '...' : 'Enable'}
+                            </button>
+                          )}
+                        </div>
+                        {consent?.functional !== true && !pushEnabled && (
+                          <p className="mt-1.5 text-[10px] text-amber-700">Requires Functional consent (Cookie Settings).</p>
+                        )}
+                        {pushError && <p className="mt-1.5 text-[10px] text-rose-600">{pushError}</p>}
                       </div>
 
                       <div className="max-h-96 overflow-y-auto p-2">

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { safeHttpUrlSchema } from '../../utils/safeUrl';
 
 export const inviteRecruiterSchema = z
   .object({
@@ -21,7 +22,7 @@ export const updateCompanyProfileSchema = z
       .min(3)
       .max(253)
       .regex(DOMAIN_REGEX, 'Must be a valid lowercase domain (e.g. example.com)'),
-    website: z.string().trim().url().optional().or(z.literal('')),
+    website: safeHttpUrlSchema.optional().or(z.literal('')),
     size: z.enum(['1-10', '11-50', '51-200', '201-500', '500+']),
     location: z.string().trim().max(120).optional().or(z.literal('')),
   })

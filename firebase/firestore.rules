@@ -67,6 +67,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Push tokens: direct client reads/writes denied (backend Admin SDK only).
+    match /push_tokens/{id} {
+      allow read, write: if false;
+    }
+
     // Consent logs: direct client reads/writes denied (backend Admin SDK only).
     match /consent_logs/{id} {
       allow read, write: if false;

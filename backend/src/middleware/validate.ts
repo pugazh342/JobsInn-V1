@@ -23,10 +23,11 @@ export const validate = (schema: ZodSchema, source: 'body' | 'params' | 'query' 
       next();
     } catch (error: any) {
       if (error instanceof z.ZodError) {
+        const issues = ((error as any).issues ?? (error as any).errors ?? []) as any[];
         return res.status(400).json({
           error: 'Validation failed',
-          details: error.errors.map((err: any) => ({
-            path: err.path.join('.'),
+          details: issues.map((err: any) => ({
+            path: Array.isArray(err.path) ? err.path.join('.') : '',
             message: err.message,
           })),
         });

@@ -8,6 +8,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
+import { requireFreshAuth } from '../../middleware/requireFreshAuth';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail';
 import { validate } from '../../middleware/validate';
 import { combinedRateLimiter } from '../../middleware/rateLimiter';
 import { firestore } from '../../config/firebase';
@@ -93,7 +95,9 @@ router.get(
 router.patch(
   '/companies/me',
   verifyToken,
+  requireFreshAuth,
   requireRole(['company_admin']),
+  requireVerifiedEmail,
   combinedRateLimiter,
   validate(updateCompanyProfileSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {

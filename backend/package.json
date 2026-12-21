@@ -19,7 +19,7 @@
     "firebase-admin": "^13.10.0",
     "helmet": "^8.3.1",
     "multer": "^2.5.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -30,6 +30,6 @@
     "supertest": "^7.3.2",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vitest": "^2.1.9"
+    "vitest": "^3.2.6"
   }
 }

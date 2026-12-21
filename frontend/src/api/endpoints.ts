@@ -192,6 +192,14 @@ export const jobsInnApi = {
     return apiClient.patch<{ updated: number }>('/api/v1/notifications/read-all', {});
   },
 
+  registerPushSubscription(token: string): Promise<{ ok: boolean }> {
+    return apiClient.post<{ ok: boolean }>('/api/v1/notifications/push-subscription', { token, platform: 'web' });
+  },
+
+  removePushSubscription(token: string): Promise<{ ok: boolean; deleted: boolean }> {
+    return apiClient.delete<{ ok: boolean; deleted: boolean }>('/api/v1/notifications/push-subscription', { token });
+  },
+
   // Privacy / consent / account erasure
   saveConsent(payload: { version: 'v1'; functional: boolean; analytics: boolean; marketing: boolean; source?: 'banner' | 'settings' | 'api' }): Promise<{ message: string; updatedAt: string }> {
     return apiClient.post('/api/v1/privacy/consent', payload);

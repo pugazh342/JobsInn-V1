@@ -6,6 +6,7 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getMessaging, isSupported, type Messaging } from 'firebase/messaging';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -61,3 +62,18 @@ export function getFirebaseFirestore(): Firestore {
 export const firebaseApp: FirebaseApp | null = isFirebaseConfigured ? ensureApp() : null;
 export const auth: Auth | null = isFirebaseConfigured ? getFirebaseAuth() : null;
 export const db: Firestore | null = isFirebaseConfigured ? getFirebaseFirestore() : null;
+
+export async function getFirebaseMessaging(): Promise<Messaging | null> {
+  if (!isFirebaseConfigured) return null;
+  try {
+    const supported = await isSupported();
+    if (!supported) return null;
+    return getMessaging(ensureApp());
+  } catch {
+    return null;
+  }
+}
+
+export function getFirebasePublicConfig() {
+  return { ...firebaseConfig };
+}

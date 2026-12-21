@@ -17,10 +17,11 @@ const {
   mockCollectionAdd,
 } = firebaseMocks;
 
-function authAs(user: { uid: string; role: string; companyId?: string; email?: string }) {
-  mockVerifyIdToken.mockResolvedValueOnce({
+function authAs(user: { uid: string; role: string; companyId?: string; email?: string; emailVerified?: boolean }) {
+  mockVerifyIdToken.mockResolvedValue({
     uid: user.uid,
     email: user.email ?? `${user.uid}@example.com`,
+    email_verified: user.emailVerified ?? true,
     customClaims: { role: user.role, companyId: user.companyId },
   });
 }
@@ -107,31 +108,28 @@ describe('Talent profile + Cloudinary vault', () => {
     expect(publicPayload.experiencedMeta.blockedDomains).toContain('blocked.com');
   });
 
-  it('POST /api/v1/resumes/upload-signature returns real signed params (mocked cloudinary.utils)', async () => {
-    authAs({ uid: 'talent-2', role: 'talent' });
+  it('POST /api/v1/resumes/upload-signature is disabled (410) - no direct signature issuance', async () => {
+    authAs({ uid: 'talent-2', role: 'talent', emailVerified: true });
 
     const res = await request(app)
       .post('/api/v1/resumes/upload-signature')
       .set('Authorization', 'Bearer valid-token')
-      .send({
-        fileName: 'resume.pdf',
-        contentType: 'application/pdf',
-        sizeBytes: 12345,
-      });
+      .send({ fileName: 'resume.pdf', contentType: 'application/pdf', sizeBytes: 12345 });
 
-    expect(res.status).toBe(200);
-    expect(cloudinaryMocks.mockApiSignRequest).toHaveBeenCalledTimes(1);
-    const [paramsToSign] = cloudinaryMocks.mockApiSignRequest.mock.calls[0];
-    expect(paramsToSign).toMatchObject({
-      folder: 'jobsinn/resumes',
-      type: 'authenticated',
-      resource_type: 'raw',
-      allowed_formats: 'pdf',
-    });
-    expect(typeof paramsToSign.timestamp).toBe('number');
-    expect(res.body.signature).toBe('mock-signature');
-    expect(res.body.resourceType).toBe('raw');
-    expect(res.body.type).toBe('authenticated');
+    expect(res.status).toBe(410);
+    expect(res.body.code).toBe('UPLOAD_SIGNATURE_DISABLED');
+    expect(cloudinaryMocks.mockApiSignRequest).not.toHaveBeenCalled();
+  });
+
+  it('POST /api/v1/resumes/upload rejects missing file (server-proxied secure upload)', async () => {
+    authAs({ uid: 'talent-2', role: 'talent', emailVerified: true });
+
+    const res = await request(app)
+      .post('/api/v1/resumes/upload')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PDF_MISSING');
   });
 
   it('GET /api/v1/pitches/:id/resume-url uses private_download_url with 5-min TTL (mocked)', async () => {
@@ -166,7 +164,8 @@ describe('Talent profile + Cloudinary vault', () => {
     const [publicId, format, options] = cloudinaryMocks.mockPrivateDownloadUrl.mock.calls[0];
     expect(publicId).toBe('jobsinn/resumes/talent-1');
     expect(format).toBe('pdf');
-    expect(options).toMatchObject({ resource_type: 'raw', type: 'authenticated' });
+    expect(options).toMatchObject({ attachment: true });
+    expect(typeof options.expires_at).toBe('number');
     expect(options.expires_at).toBeGreaterThanOrEqual(before + 300);
     expect(options.expires_at).toBeLessThanOrEqual(after + 300);
     expect(res.body.url).toContain('res.cloudinary.com');

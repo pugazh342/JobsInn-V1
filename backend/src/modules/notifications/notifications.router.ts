@@ -1,7 +1,10 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../../middleware/verifyToken';
 import { combinedRateLimiter } from '../../middleware/rateLimiter';
+import { validate } from '../../middleware/validate';
 import { firestore } from '../../config/firebase';
+import { deletePushSubscriptionSchema, pushSubscriptionSchema } from './notifications.schema';
+import { deletePushToken, upsertPushToken } from './notifications.service';
 
 const router = Router();
 
@@ -43,6 +46,44 @@ router.get(
       const notifications = all.slice(0, 25);
 
       return res.status(200).json({ notifications, unreadCount });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// POST /api/v1/notifications/push-subscription
+router.post(
+  '/push-subscription',
+  verifyToken,
+  combinedRateLimiter,
+  validate(pushSubscriptionSchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user?.uid;
+      if (!uid) return res.status(401).json({ error: 'Authentication required' });
+      const body = req.body as { token: string; platform: 'web' };
+      await upsertPushToken(uid, body.token, body.platform);
+      return res.status(200).json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// DELETE /api/v1/notifications/push-subscription
+router.delete(
+  '/push-subscription',
+  verifyToken,
+  combinedRateLimiter,
+  validate(deletePushSubscriptionSchema, 'body'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const uid = req.user?.uid;
+      if (!uid) return res.status(401).json({ error: 'Authentication required' });
+      const body = req.body as { token: string };
+      const deleted = await deletePushToken(uid, body.token);
+      return res.status(200).json({ ok: true, deleted });
     } catch (error) {
       next(error);
     }

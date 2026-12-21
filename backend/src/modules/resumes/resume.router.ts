@@ -13,6 +13,7 @@ import { Readable } from 'node:stream';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
 import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail';
+import { requireFreshAuth } from '../../middleware/requireFreshAuth';
 import { validate } from '../../middleware/validate';
 import { combinedRateLimiter } from '../../middleware/rateLimiter';
 import { firestore } from '../../config/firebase';
@@ -109,6 +110,14 @@ async function authorizeResumeAccess(req: Request, pitchId: string): Promise<
   return { ok: true, uid, pitch: pitchData, talentId, resumePublicId: publicId };
 }
 
+// POST /api/v1/resumes/upload-signature (legacy) - explicitly disabled.
+router.post('/resumes/upload-signature', (_req: Request, res: Response) => {
+  return res.status(410).json({
+    error: 'Direct upload signature issuance is disabled. Use POST /api/v1/resumes/upload.',
+    code: 'UPLOAD_SIGNATURE_DISABLED',
+  });
+});
+
 // POST /api/v1/resumes/upload
 // Server-proxied PDF upload (no direct client-to-Cloudinary upload).
 router.post(
@@ -194,6 +203,7 @@ router.post(
 router.get(
   '/pitches/:id/resume-url',
   verifyToken,
+  requireFreshAuth,
   requireRole(['recruiter', 'company_admin']),
   combinedRateLimiter,
   validate(resumeUrlParamsSchema, 'params'),
@@ -239,6 +249,7 @@ router.get(
 router.get(
   '/pitches/:id/resume-download',
   verifyToken,
+  requireFreshAuth,
   requireRole(['recruiter', 'company_admin']),
   combinedRateLimiter,
   validate(resumeUrlParamsSchema, 'params'),
