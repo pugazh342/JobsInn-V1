@@ -1,4 +1,7 @@
 allowBuilds:
-  '@firebase/util': true
-  esbuild: true
+  '@firebase/util': false
+  esbuild: false
   protobufjs: false
+
+overrides:
+  "@grpc/grpc-js": ">=1.13.6 <2.0.0"

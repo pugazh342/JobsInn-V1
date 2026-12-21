@@ -41,10 +41,17 @@ export interface TalentProfile {
   // Anonymized discovery layer (visible in discovery search)
   headline: string;
   experienceLevel: ExperienceLevel;
+  talentType?: ExperienceLevel;
   skills: string[];
   yearsOfExperience?: number;
   university?: string;
+  college?: string;
   graduationYear?: number;
+  cgpa?: number;
+  projectLinks?: string[];
+  opportunityType?: 'internship' | 'full_time' | 'both';
+  noticePeriod?: 'immediate' | '15d' | '30d' | '60d' | '90d';
+  buyoutNegotiable?: boolean;
   preferredLocations: string[];
   remotePreference: 'remote' | 'hybrid' | 'onsite';
   availability: AvailabilityStatus;
@@ -65,10 +72,17 @@ export interface UpdateTalentProfilePayload {
   githubUrl?: string;
   headline: string;
   experienceLevel: ExperienceLevel;
+  talentType?: ExperienceLevel;
   skills: string[];
   yearsOfExperience?: number;
   university?: string;
+  college?: string;
   graduationYear?: number;
+  cgpa?: number;
+  projectLinks?: string[];
+  opportunityType?: 'internship' | 'full_time' | 'both';
+  noticePeriod?: 'immediate' | '15d' | '30d' | '60d' | '90d';
+  buyoutNegotiable?: boolean;
   preferredLocations: string[];
   remotePreference: 'remote' | 'hybrid' | 'onsite';
   availability: AvailabilityStatus;
@@ -95,10 +109,17 @@ export interface AnonymizedTalentCard {
   alias: string;
   headline: string;
   experienceLevel: ExperienceLevel;
+  talentType?: ExperienceLevel;
   skills: string[];
   yearsOfExperience?: number;
   university?: string;
+  college?: string;
   graduationYear?: number;
+  cgpa?: number;
+  projectLinks?: string[];
+  opportunityType?: 'internship' | 'full_time' | 'both';
+  noticePeriod?: 'immediate' | '15d' | '30d' | '60d' | '90d';
+  buyoutNegotiable?: boolean;
   preferredLocations: string[];
   remotePreference: 'remote' | 'hybrid' | 'onsite';
   availability: AvailabilityStatus;
@@ -113,6 +134,9 @@ export interface DiscoveryTalentFilters {
   query?: string;
   skills?: string;
   experienceLevel?: ExperienceLevel | '';
+  talentType?: ExperienceLevel | '';
+  opportunityType?: 'internship' | 'full_time' | 'both' | '';
+  noticePeriod?: 'immediate' | '15d' | '30d' | '60d' | '90d' | '';
   availability?: AvailabilityStatus | '';
   remotePreference?: 'remote' | 'hybrid' | 'onsite' | '';
   minComp?: number;
@@ -124,6 +148,17 @@ export interface CompensationRange {
   max: number;
   currency: string;
   period: 'annual' | 'monthly';
+}
+
+export type PipelineStage = 'shortlisted' | 'interviewing' | 'offer' | 'rejected' | 'hired';
+
+export interface InternalPitchNote {
+  id: string;
+  note: string;
+  rating?: number;
+  authorUid: string;
+  companyId: string;
+  createdAt: string;
 }
 
 export interface Pitch {
@@ -144,6 +179,11 @@ export interface Pitch {
   compensation: CompensationRange;
   pitchMessage: string;
   status: PitchStatus;
+  pipelineStage?: PipelineStage;
+  stageUpdatedAt?: string;
+  stageUpdatedBy?: string;
+  hrRating?: number;
+  internalNotes?: InternalPitchNote[];
   responseNote?: string;
   createdAt: string;
   updatedAt: string;
@@ -163,6 +203,15 @@ export interface RespondPitchPayload {
   note?: string;
 }
 
+export interface UpdatePitchStagePayload {
+  pipelineStage: PipelineStage;
+}
+
+export interface CreatePitchNotePayload {
+  rating?: number;
+  note: string;
+}
+
 export interface ResumeUrlResponse {
   url: string;
   expiresAt: string;
@@ -176,6 +225,7 @@ export interface Company {
   industry?: string;
   size?: string;
   website?: string;
+  location?: string;
   logoUrl?: string;
   verificationStatus: VerificationStatus;
   verificationNote?: string;
@@ -183,6 +233,14 @@ export interface Company {
   recruiterCount?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UpdateCompanyProfilePayload {
+  name: string;
+  domain: string;
+  website?: string;
+  size: '1-10' | '11-50' | '51-200' | '201-500' | '500+';
+  location?: string;
 }
 
 export interface RecruiterMember {
@@ -212,6 +270,22 @@ export interface ChatMessage {
 
 export interface SendMessagePayload {
   body: string;
+}
+
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: 'pitch_received' | 'pitch_accepted' | 'pitch_declined' | 'pipeline_stage_updated' | string;
+  title: string;
+  message: string;
+  pitchId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  notifications: AppNotification[];
+  unreadCount: number;
 }
 
 export interface OnboardPayload {

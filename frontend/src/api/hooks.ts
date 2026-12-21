@@ -6,11 +6,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { jobsInnApi } from './endpoints';
 import type {
+  CreatePitchNotePayload,
   CreatePitchPayload,
   DiscoveryTalentFilters,
   OnboardPayload,
   RespondPitchPayload,
   SendMessagePayload,
+  UpdateCompanyProfilePayload,
+  UpdatePitchStagePayload,
   UpdateTalentProfilePayload,
   VerifyCompanyPayload,
 } from '@/types';
@@ -24,6 +27,7 @@ export const queryKeys = {
   myCompany: ['companies', 'me'] as const,
   companyRecruiters: ['companies', 'me', 'recruiters'] as const,
   adminCompanies: (status?: string) => ['admin', 'companies', status ?? 'all'] as const,
+  notifications: ['notifications'] as const,
 };
 
 // Onboarding
@@ -52,51 +56,42 @@ export function useUpdateTalentProfileMutation() {
   });
 }
 
+function hasPdfExtension(name: string): boolean {
+  return name.toLowerCase().endsWith('.pdf');
+}
+
+function hasSuspiciousDoubleExtension(name: string): boolean {
+  const lower = name.toLowerCase();
+  const parts = lower.split('.').filter(Boolean);
+  if (parts.length <= 2) return false;
+  // e.g. resume.pdf.exe
+  return parts[parts.length - 1] !== 'pdf' || parts.slice(0, -1).includes('pdf');
+}
+
 export function useResumeUploadMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (file: File) => {
-      if (file.type !== 'application/pdf') {
+      const name = file.name || '';
+      if (!hasPdfExtension(name) || hasSuspiciousDoubleExtension(name)) {
+        throw new Error('Only a clean .pdf resume is allowed (no double extensions).');
+      }
+      if (file.type && file.type !== 'application/pdf') {
+        // Some browsers may omit type; backend still validates magic bytes.
         throw new Error('Only PDF resumes are accepted.');
+      }
+      if (file.size <= 0) {
+        throw new Error('The selected file is empty.');
       }
       if (file.size > 5 * 1024 * 1024) {
         throw new Error('Resume file must be 5 MB or smaller.');
       }
 
-      // 1. Obtain short-lived signed upload credentials from the JobsInn backend
-      const sig = await jobsInnApi.getResumeUploadSignature({
-        fileName: file.name,
-        contentType: 'application/pdf',
-        sizeBytes: file.size,
-      });
-
-      // 2. Upload PDF directly to the signed storage endpoint (e.g. Cloudinary)
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('api_key', sig.apiKey);
-      formData.append('timestamp', String(sig.timestamp));
-      formData.append('signature', sig.signature);
-      formData.append('folder', sig.folder);
-      formData.append('public_id', sig.publicId);
-
-      const uploadUrl =
-        sig.uploadUrl ||
-        `https://api.cloudinary.com/v1_1/${sig.cloudName}/${sig.resourceType ?? 'raw'}/upload`;
-
-      const uploadResponse = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!uploadResponse.ok) {
-        const text = await uploadResponse.text().catch(() => '');
-        throw new Error(text || `Resume upload failed (${uploadResponse.status}).`);
-      }
-
+      // Server-proxied upload (backend validates magic bytes + active content).
+      const result = await jobsInnApi.uploadResume(file);
       return {
-        fileName: file.name,
-        uploadedAt: new Date().toISOString(),
-        publicId: sig.publicId,
+        fileName: result.fileName || 'resume.pdf',
+        uploadedAt: result.resumeUpdatedAt || new Date().toISOString(),
       };
     },
     onSuccess: () => {
@@ -153,7 +148,37 @@ export function useCreatePitchMutation() {
 
 export function usePitchResumeUrlMutation() {
   return useMutation({
-    mutationFn: (pitchId: string) => jobsInnApi.getPitchResumeUrl(pitchId),
+    mutationFn: async (pitchId: string) => {
+      const blob = await jobsInnApi.getResumeDownloadBlob(pitchId);
+      const url = URL.createObjectURL(blob);
+      return {
+        url,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        fileName: 'resume.pdf',
+      };
+    },
+  });
+}
+
+export function useUpdatePitchStageMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pitchId, payload }: { pitchId: string; payload: UpdatePitchStagePayload }) =>
+      jobsInnApi.updatePitchStage(pitchId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiterPitches });
+    },
+  });
+}
+
+export function useCreatePitchNoteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ pitchId, payload }: { pitchId: string; payload: CreatePitchNotePayload }) =>
+      jobsInnApi.createPitchNote(pitchId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recruiterPitches });
+    },
   });
 }
 
@@ -185,6 +210,16 @@ export function useInviteRecruiterMutation() {
   });
 }
 
+export function useUpdateCompanyProfileMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateCompanyProfilePayload) => jobsInnApi.updateMyCompany(payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myCompany });
+    },
+  });
+}
+
 // Platform Admin hooks
 export function useAdminCompaniesQuery(status?: string, enabled = true) {
   return useQuery({
@@ -206,9 +241,39 @@ export function useVerifyCompanyMutation() {
   });
 }
 
-// Chat write path (REST only — never direct Firestore writes)
+// Chat write path (REST only - never direct Firestore writes)
 export function useSendMessageMutation(pitchId: string) {
   return useMutation({
     mutationFn: (payload: SendMessagePayload) => jobsInnApi.sendMessage(pitchId, payload),
+  });
+}
+
+// Notifications
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.notifications,
+    queryFn: () => jobsInnApi.getNotifications(),
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notificationId: string) => jobsInnApi.markNotificationRead(notificationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+    },
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobsInnApi.markAllNotificationsRead(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+    },
   });
 }

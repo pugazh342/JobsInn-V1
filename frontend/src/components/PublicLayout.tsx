@@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react';
 import { getDefaultRouteForRole, useAuth } from '@/auth';
+import { CookieSettingsButton } from '@/components/ConsentManager';
 
 export function PublicLayout({ children }: { children: ReactNode }) {
   const { user, role } = useAuth();
@@ -183,6 +184,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 <li><Link to="/security" className="hover:text-[#0066FF]">Security Architecture</Link></li>
                 <li><Link to="/privacy" className="hover:text-[#0066FF]">Privacy Policy</Link></li>
                 <li><Link to="/terms" className="hover:text-[#0066FF]">Terms of Service</Link></li>
+                <li><CookieSettingsButton className="text-left text-slate-600 hover:text-[#0066FF]" /></li>
               </ul>
               <div className="pt-2 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 font-mono text-[11px] text-slate-600">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#0066FF]" />

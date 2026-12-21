@@ -32,6 +32,7 @@ export const verifyToken: RequestHandler = async (req: Request, res: Response, n
     req.user = {
       uid: decoded.uid,
       email: decoded.email,
+      emailVerified: decoded.email_verified === true,
       role: customClaims.role,
       companyId: customClaims.companyId,
     };

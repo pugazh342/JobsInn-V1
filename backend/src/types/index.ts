@@ -11,6 +11,7 @@ declare global {
       user?: {
         uid: string;
         email?: string;
+        emailVerified?: boolean;
         role?: 'talent' | 'recruiter' | 'company_admin' | 'platform_admin';
         companyId?: string;
       };

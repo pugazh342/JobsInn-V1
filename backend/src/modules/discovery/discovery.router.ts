@@ -29,6 +29,18 @@ router.get(
     try {
       const companyId = req.user?.companyId;
       let companyDomain = '';
+      const q = req.query as {
+        talentType?: 'student' | 'experienced' | '';
+        experienceLevel?: 'student' | 'experienced' | '';
+        opportunityType?: 'internship' | 'full_time' | 'both' | '';
+        noticePeriod?: 'immediate' | '15d' | '30d' | '60d' | '90d' | '';
+      };
+      const talentTypeFilter = (q.talentType || q.experienceLevel || '').trim() as
+        | 'student'
+        | 'experienced'
+        | '';
+      const opportunityTypeFilter = (q.opportunityType || '').trim();
+      const noticePeriodFilter = (q.noticePeriod || '').trim();
 
       // Resolve requesting company domain (used for blocklist enforcement).
       if (companyId) {
@@ -61,12 +73,30 @@ router.get(
             return null;
           }
 
+          const resolvedTalentType =
+            data.talentType === 'student' || data.talentType === 'experienced'
+              ? data.talentType
+              : data.experienceLevel === 'experienced'
+                ? 'experienced'
+                : 'student';
+
+          if (talentTypeFilter && resolvedTalentType !== talentTypeFilter) {
+            return null;
+          }
+          if (opportunityTypeFilter && data.opportunityType !== opportunityTypeFilter) {
+            return null;
+          }
+          if (noticePeriodFilter && data.noticePeriod !== noticePeriodFilter) {
+            return null;
+          }
+
           // Return anonymized card only (no PII / no talent_private fields).
           return {
             id: doc.id,
             alias: typeof data.alias === 'string' && data.alias ? data.alias : `Talent ${doc.id.slice(0, 6)}`,
             headline: typeof data.headline === 'string' ? data.headline : '',
-            experienceLevel: data.experienceLevel === 'experienced' ? 'experienced' : 'student',
+            experienceLevel: resolvedTalentType,
+            talentType: resolvedTalentType,
             skills: Array.isArray(data.skills) ? data.skills.filter((s: unknown) => typeof s === 'string') : [],
             ...(typeof data.yearsOfExperience === 'number' ? { yearsOfExperience: data.yearsOfExperience } : {}),
             ...(typeof data.university === 'string' ? { university: data.university } : {}),
@@ -87,6 +117,12 @@ router.get(
             currency: typeof data.currency === 'string' ? data.currency : 'USD',
             ...(typeof data.bio === 'string' ? { bio: data.bio } : {}),
             hasResume: typeof data.resumePublicId === 'string' ? data.resumePublicId.length > 0 : Boolean(data.hasResume),
+            ...(typeof data.opportunityType === 'string' ? { opportunityType: data.opportunityType } : {}),
+            ...(typeof data.noticePeriod === 'string' ? { noticePeriod: data.noticePeriod } : {}),
+            ...(typeof data.college === 'string' && data.college ? { college: data.college } : {}),
+            ...(typeof data.cgpa === 'number' ? { cgpa: data.cgpa } : {}),
+            ...(Array.isArray(data.projectLinks) ? { projectLinks: data.projectLinks.filter((l: unknown) => typeof l === 'string') } : {}),
+            ...(typeof data.buyoutNegotiable === 'boolean' ? { buyoutNegotiable: data.buyoutNegotiable } : {}),
           };
         })
         .filter((c): c is NonNullable<typeof c> => c !== null);

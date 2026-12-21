@@ -1,5 +1,8 @@
-onlyBuiltDependencies:
-  - "@firebase/util"
-  - esbuild
-  - protobufjs
-strictDepBuilds: false
+allowBuilds:
+  '@firebase/util': false
+  esbuild: false
+  protobufjs: false
+
+overrides:
+  vite: ">=6.4.6"
+  tinypool: ">=2.1.2"

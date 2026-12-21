@@ -99,9 +99,10 @@ const privacySections: LegalSection[] = [
   { id: 'data-controller', label: 'Data Controller & Grievance' },
   { id: 'data-classification', label: 'Dual-Layer Data Classification' },
   { id: 'consent-disclosure', label: 'Consent-Gated Disclosure' },
+  { id: 'cookie-categories', label: 'Cookie Categories & Consent' },
   { id: 'domain-blocking', label: 'Employer Domain Blocking' },
   { id: 'sub-processors', label: 'Third-Party Sub-Processors' },
-  { id: 'user-rights', label: 'User Rights' },
+  { id: 'user-rights', label: 'User Rights & Erasure' },
 ];
 
 export function PrivacyPage() {
@@ -132,12 +133,21 @@ export function PrivacyPage() {
         </p>
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
           <p>
-            <span className="font-semibold text-[#071739]">Grievance Officer (Placeholder):</span>{' '}
+            <span className="font-semibold text-[#071739]">Grievance Officer:</span>{' '}
             <a
-              href="mailto:grievance@vardhakah.com"
+              href="mailto:grievance@jobsinn.net"
               className="font-medium text-[#0066FF] underline decoration-blue-200 underline-offset-2 hover:decoration-[#0066FF]"
             >
-              grievance@vardhakah.com
+              grievance@jobsinn.net
+            </a>
+          </p>
+          <p className="mt-2">
+            <span className="font-semibold text-[#071739]">Security contact:</span>{' '}
+            <a
+              href="mailto:security@jobsinn.net"
+              className="font-medium text-[#0066FF] underline decoration-blue-200 underline-offset-2 hover:decoration-[#0066FF]"
+            >
+              security@jobsinn.net
             </a>
           </p>
           <p className="mt-2 text-slate-600">
@@ -216,7 +226,34 @@ export function PrivacyPage() {
         </ul>
       </Section>
 
-      <Section id="domain-blocking" title="4. Employer Domain Blocking">
+      <Section id="cookie-categories" title="4. Cookie Categories & Consent Controls (DPDP)">
+        <p>
+          JobsIn uses a consent preference center aligned with DPDP notice/consent expectations. Non-essential scripts remain blocked until you opt in, and you can withdraw consent anytime.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="text-sm font-semibold text-[#071739]">Strictly Necessary (Always On)</p>
+            <p className="mt-1 text-sm text-slate-700">Auth session, security (including Turnstile), and your consent record.</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-semibold text-[#071739]">Functional (Opt-in)</p>
+            <p className="mt-1 text-sm text-slate-700">Saved UI filters and notification preferences. Default OFF.</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-semibold text-[#071739]">Analytics (Opt-in)</p>
+            <p className="mt-1 text-sm text-slate-700">Usage analytics placeholder only. No analytics scripts load until you consent. Default OFF.</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-semibold text-[#071739]">Marketing (Opt-in)</p>
+            <p className="mt-1 text-sm text-slate-700">Reserved. Zero marketing trackers loaded. Default OFF.</p>
+          </div>
+        </div>
+        <p className="text-sm text-slate-600">
+          Use the <strong>Cookie Settings</strong> button (footer/app menu) to update or withdraw consent at any time. When signed in, your choice is also synced to JobsIn for auditability.
+        </p>
+      </Section>
+
+      <Section id="domain-blocking" title="5. Employer Domain Blocking">
         <p>
           Candidates can add corporate email domains to a Blocked Employer Domains list. These
           controls are designed to protect anonymity, including from current employers:
@@ -238,7 +275,7 @@ export function PrivacyPage() {
         </ul>
       </Section>
 
-      <Section id="sub-processors" title="5. Third-Party Sub-Processors">
+      <Section id="sub-processors" title="6. Third-Party Sub-Processors">
         <p>
           We use limited third-party sub-processors to operate JobsIn. Each processes data only as
           needed to provide the platform:
@@ -269,8 +306,8 @@ export function PrivacyPage() {
                 <td className="px-4 py-3">Standard web request/edge delivery data for the JobsIn web app</td>
               </tr>
               <tr>
-                <td className="px-4 py-3 font-medium text-[#071739]">InstaBox</td>
-                <td className="px-4 py-3">Backend hosting and API runtime</td>
+                <td className="px-4 py-3 font-medium text-[#071739]">InstaBox (current)</td>
+                <td className="px-4 py-3">Backend hosting and API runtime (interim)</td>
                 <td className="px-4 py-3">API request processing and server-side application operations</td>
               </tr>
             </tbody>
@@ -280,12 +317,15 @@ export function PrivacyPage() {
           We do not authorize sub-processors to use your personal data for their own independent
           advertising or profiling.
         </p>
+        <p className="text-sm text-slate-600">
+          <strong>Infrastructure note:</strong> InstaBox is the current interim backend host and will be replaced by AWS (EC2 and related AWS services) upon migration; this policy will be updated before that cutover.
+        </p>
       </Section>
 
-      <Section id="user-rights" title="6. User Rights">
+      <Section id="user-rights" title="7. User Rights & Erasure Controls">
         <p>
-          Subject to applicable law, including the DPDP Act 2023, you may exercise the following
-          rights by contacting the Grievance Officer:
+          Subject to applicable law, including the DPDP Act 2023 and DPDP Rules 2025, you may exercise the following
+          rights:
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>
@@ -296,13 +336,10 @@ export function PrivacyPage() {
             data.
           </li>
           <li>
-            <strong>Consent withdrawal:</strong> Withdraw consent for processing where processing is
-            based on consent, with effect for future processing.
+            <strong>Consent withdrawal:</strong> Withdraw consent anytime using <strong>Cookie Settings</strong> (for cookie/consent preferences) or by contacting us; withdrawal applies to future processing.
           </li>
           <li>
-            <strong>Erasure / account deletion:</strong> Request deletion of your account and
-            associated personal data, including removal of your <strong>Cloudinary-stored PDF
-            resume</strong> and related private records, subject to legal retention obligations.
+            <strong>Erasure / account deletion:</strong> Use the in-app <strong>Delete My Account</strong> control (Account Danger Zone) or contact us to request deletion. We delete associated account data, including <strong>Cloudinary-stored private resume PDFs</strong> (when present), and remove the Firebase Auth account, subject to limited legal/security retention where required.
           </li>
         </ul>
         <p className="text-sm text-slate-600">

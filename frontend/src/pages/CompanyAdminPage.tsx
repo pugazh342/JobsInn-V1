@@ -5,13 +5,14 @@
  * - Invite recruiter via REST (`POST /api/v1/companies/me/recruiters`)
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   Building2,
   CheckCircle2,
   Clock,
   Loader2,
+  Save,
   UserPlus,
   Users,
   XCircle,
@@ -21,17 +22,42 @@ import {
   useCompanyRecruitersQuery,
   useInviteRecruiterMutation,
   useMyCompanyQuery,
+  useUpdateCompanyProfileMutation,
 } from '@/api';
 import { VerificationStatusBadge } from '@/components/StatusBadge';
+import { AccountDangerZone } from '@/components/AccountDangerZone';
 import { formatDateTime } from '@/lib/format';
 
 export function CompanyAdminPage() {
   const companyQuery = useMyCompanyQuery();
   const recruitersQuery = useCompanyRecruitersQuery();
   const inviteMutation = useInviteRecruiterMutation();
+  const updateCompanyMutation = useUpdateCompanyProfileMutation();
 
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
+
+  const [companyName, setCompanyName] = useState('');
+  const [companyDomain, setCompanyDomain] = useState('');
+  const [companyWebsite, setCompanyWebsite] = useState('');
+  const [companySize, setCompanySize] = useState<'1-10' | '11-50' | '51-200' | '201-500' | '500+'>('1-10');
+  const [companyLocation, setCompanyLocation] = useState('');
+  const [profileSaveSuccess, setProfileSaveSuccess] = useState(false);
+
+  const company = companyQuery.data;
+  const recruiters = recruitersQuery.data ?? [];
+
+  useEffect(() => {
+    if (!company) return;
+    setCompanyName(company.name ?? '');
+    setCompanyDomain(company.domain ?? '');
+    setCompanyWebsite(company.website ?? '');
+    setCompanyLocation(company.location ?? '');
+    const allowedSizes = ['1-10', '11-50', '51-200', '201-500', '500+'] as const;
+    if (company.size && (allowedSizes as readonly string[]).includes(company.size)) {
+      setCompanySize(company.size as (typeof allowedSizes)[number]);
+    }
+  }, [company]);
 
   const handleInvite = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,8 +70,18 @@ export function CompanyAdminPage() {
     setInviteName('');
   };
 
-  const company = companyQuery.data;
-  const recruiters = recruitersQuery.data ?? [];
+  const handleSaveCompanyProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileSaveSuccess(false);
+    await updateCompanyMutation.mutateAsync({
+      name: companyName.trim(),
+      domain: companyDomain.trim().toLowerCase(),
+      website: companyWebsite.trim() || undefined,
+      size: companySize,
+      location: companyLocation.trim() || undefined,
+    });
+    setProfileSaveSuccess(true);
+  };
 
   return (
     <div className="space-y-6">
@@ -130,6 +166,131 @@ export function CompanyAdminPage() {
           </div>
         </section>
       ) : null}
+
+      {/* Company Profile Editor */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-4">
+          <Building2 className="h-5 w-5 text-indigo-600" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Company Profile</h2>
+            <p className="text-xs text-slate-500">
+              Keep your company details accurate. These are used for verification and recruiter trust.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSaveCompanyProfile} className="mt-5 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Company name</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                maxLength={100}
+                value={companyName}
+                onChange={(e) => {
+                  setCompanyName(e.target.value);
+                  setProfileSaveSuccess(false);
+                }}
+                placeholder="Acme Technologies Pvt Ltd"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Company domain</label>
+              <input
+                type="text"
+                required
+                value={companyDomain}
+                onChange={(e) => {
+                  setCompanyDomain(e.target.value.toLowerCase());
+                  setProfileSaveSuccess(false);
+                }}
+                placeholder="acme.com"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">Lowercase domain only (e.g. acme.com).</p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Website (optional)</label>
+              <input
+                type="url"
+                value={companyWebsite}
+                onChange={(e) => {
+                  setCompanyWebsite(e.target.value);
+                  setProfileSaveSuccess(false);
+                }}
+                placeholder="https://www.acme.com"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Company size</label>
+              <select
+                value={companySize}
+                onChange={(e) => {
+                  setCompanySize(e.target.value as '1-10' | '11-50' | '51-200' | '201-500' | '500+');
+                  setProfileSaveSuccess(false);
+                }}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              >
+                <option value="1-10">1-10</option>
+                <option value="11-50">11-50</option>
+                <option value="51-200">51-200</option>
+                <option value="201-500">201-500</option>
+                <option value="500+">500+</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700">Location (optional)</label>
+              <input
+                type="text"
+                value={companyLocation}
+                onChange={(e) => {
+                  setCompanyLocation(e.target.value);
+                  setProfileSaveSuccess(false);
+                }}
+                placeholder="Bengaluru, India"
+                className="mt-1.5 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          </div>
+
+          {updateCompanyMutation.isError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+              {updateCompanyMutation.error instanceof Error
+                ? updateCompanyMutation.error.message
+                : 'Failed to update company profile.'}
+            </div>
+          )}
+
+          {profileSaveSuccess && !updateCompanyMutation.isPending && !updateCompanyMutation.isError && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Company profile updated.
+            </div>
+          )}
+
+          <div className="flex items-center gap-3">
+            <button
+              type="submit"
+              disabled={updateCompanyMutation.isPending || !company}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 disabled:bg-slate-300"
+            >
+              {updateCompanyMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              Save company profile
+            </button>
+            {!company && (
+              <span className="text-xs text-slate-500">Load company details before editing.</span>
+            )}
+          </div>
+        </form>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Recruiter Team Table */}
@@ -252,6 +413,8 @@ export function CompanyAdminPage() {
           </form>
         </aside>
       </div>
+
+      <AccountDangerZone />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { combinedRateLimiter } from '../../middleware/rateLimiter';
 import { userProfileSchema } from '../auth/auth.schema';
 import { verifyToken } from '../../middleware/verifyToken';
 import { requireRole } from '../../middleware/requireRole';
+import { requireVerifiedEmail } from '../../middleware/requireVerifiedEmail';
 import { firestore } from '../../config/firebase';
 
 const router = Router();
@@ -22,6 +23,7 @@ router.put(
   '/talent/profile',
   verifyToken,
   requireRole(['talent']),
+  requireVerifiedEmail,
   combinedRateLimiter,
   validate(userProfileSchema, 'body'),
   async (req: Request, res: Response, next: NextFunction) => {
@@ -32,9 +34,14 @@ router.put(
         return res.status(401).json({ error: 'Authentication required' });
       }
 
+      const resolvedTalentType =
+        profileData.talentType ?? profileData.experienceLevel ?? null;
+      const isStudent = resolvedTalentType === 'student';
+
       // talent_public: anonymized fields for discovery (no PII)
-      const talentPublicData = {
-        experienceLevel: profileData.experienceLevel ?? null,
+      const talentPublicData: Record<string, unknown> = {
+        experienceLevel: resolvedTalentType,
+        talentType: resolvedTalentType,
         availability: profileData.availability ?? 'open',
         headline: profileData.headline ?? '',
         skills: Array.isArray(profileData.skills) ? profileData.skills : [],
@@ -51,6 +58,22 @@ router.put(
         blockedDomains: Array.isArray(profileData.blockedDomains) ? profileData.blockedDomains : [],
         updatedAt: new Date().toISOString(),
       };
+
+      // V2 fields (optional, backward-compatible) - only set when provided to avoid clobbering.
+      if (profileData.college !== undefined) talentPublicData.college = profileData.college || null;
+      if (profileData.graduationYear !== undefined)
+        talentPublicData.graduationYear = profileData.graduationYear ?? null;
+      if (profileData.cgpa !== undefined) talentPublicData.cgpa = profileData.cgpa ?? null;
+      if (profileData.projectLinks !== undefined)
+        talentPublicData.projectLinks = Array.isArray(profileData.projectLinks)
+          ? profileData.projectLinks
+          : [];
+      if (profileData.opportunityType !== undefined)
+        talentPublicData.opportunityType = profileData.opportunityType ?? null;
+      if (profileData.noticePeriod !== undefined)
+        talentPublicData.noticePeriod = profileData.noticePeriod ?? null;
+      if (profileData.buyoutNegotiable !== undefined)
+        talentPublicData.buyoutNegotiable = profileData.buyoutNegotiable ?? null;
 
       // talent_private: PII only
       const talentPrivateData = {

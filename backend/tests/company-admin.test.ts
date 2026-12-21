@@ -39,7 +39,7 @@ const {
 } = firebaseMocks;
 
 function mockAuthUser(user: { uid: string; email?: string; role?: string; companyId?: string }) {
-  mockVerifyIdToken.mockResolvedValueOnce({
+  mockVerifyIdToken.mockResolvedValue({
     uid: user.uid,
     email: user.email ?? `${user.uid}@example.com`,
     customClaims: { role: user.role, companyId: user.companyId },

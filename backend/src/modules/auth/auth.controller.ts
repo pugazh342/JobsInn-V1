@@ -16,7 +16,8 @@ export const onboard = async (req: Request, res: Response) => {
     const result = onboardSchema.safeParse(req.body);
 
     if (!result.success) {
-      return res.status(400).json({ error: 'Invalid onboard data', details: result.error.errors });
+      const details = (result.error as any).issues ?? (result.error as any).errors ?? [];
+      return res.status(400).json({ error: 'Invalid onboard data', details });
     }
 
     const { role } = result.data;
