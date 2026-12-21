@@ -21,4 +21,7 @@ export {
   useAdminCompaniesQuery,
   useVerifyCompanyMutation,
   useSendMessageMutation,
+  useNotifications,
+  useMarkNotificationRead,
+  useMarkAllNotificationsRead,
 } from './hooks';

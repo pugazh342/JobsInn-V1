@@ -272,6 +272,22 @@ export interface SendMessagePayload {
   body: string;
 }
 
+export interface AppNotification {
+  id: string;
+  userId: string;
+  type: 'pitch_received' | 'pitch_accepted' | 'pitch_declined' | 'pipeline_stage_updated' | string;
+  title: string;
+  message: string;
+  pitchId?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  notifications: AppNotification[];
+  unreadCount: number;
+}
+
 export interface OnboardPayload {
   role: 'talent' | 'company_admin';
   companyName?: string;

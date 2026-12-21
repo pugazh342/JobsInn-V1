@@ -12,6 +12,7 @@ import { combinedRateLimiter } from '../../middleware/rateLimiter';
 import { firestore } from '../../config/firebase';
 import { writeAuditLog } from '../../utils/auditLogger';
 import { sanitizeMessageBody } from '../../utils/sanitize';
+import { createNotificationSafe } from '../notifications/notifications.service';
 import {
   createPitchNoteBodySchema,
   createPitchNoteParamsSchema,
@@ -186,6 +187,15 @@ router.post(
 
       await firestore.collection('pitches').doc(pitchId).set(pitchData, { merge: false });
 
+      // Non-blocking notification (must never fail the pitch creation).
+      void createNotificationSafe({
+        userId: body.talentId,
+        type: 'pitch_received',
+        title: 'New structured pitch received',
+        message: `${pitchData.companyName || 'A verified company'} sent you a pitch for ${pitchData.roleTitle}.`,
+        pitchId,
+      });
+
       return res.status(201).json(toPitch({ id: pitchId, data: () => pitchData } as any));
     } catch (error) {
       next(error);
@@ -295,6 +305,19 @@ router.patch(
             recruiterId: pitch.recruiterId,
             companyId: pitch.companyId,
           },
+        });
+      }
+
+      if (typeof pitch.recruiterId === 'string' && pitch.recruiterId) {
+        void createNotificationSafe({
+          userId: pitch.recruiterId,
+          type: decision === 'accepted' ? 'pitch_accepted' : 'pitch_declined',
+          title: decision === 'accepted' ? 'Pitch accepted' : 'Pitch declined',
+          message:
+            decision === 'accepted'
+              ? `Your pitch for ${String(pitch.roleTitle || 'a role')} was accepted.`
+              : `Your pitch for ${String(pitch.roleTitle || 'a role')} was declined.`,
+          pitchId: id,
         });
       }
 
@@ -418,6 +441,16 @@ router.patch(
         },
         { merge: true }
       );
+
+      if (typeof pitch.talentId === 'string' && pitch.talentId) {
+        void createNotificationSafe({
+          userId: pitch.talentId,
+          type: 'pipeline_stage_updated',
+          title: 'Application stage updated',
+          message: `Your application stage was updated to ${pipelineStage}.`,
+          pitchId: id,
+        });
+      }
 
       const updatedDoc = await pitchRef.get();
       let talentPrivate: Record<string, any> | null = null;

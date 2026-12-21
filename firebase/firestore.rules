@@ -56,5 +56,10 @@ service cloud.firestore {
         && isPitchParticipant(get(/databases/$(database)/documents/pitches/$(pitchId)).data);
       allow write: if false;
     }
+
+    // Notifications: direct client reads/writes denied (backend Admin SDK only).
+    match /notifications/{notificationId} {
+      allow read, write: if false;
+    }
   }
 }

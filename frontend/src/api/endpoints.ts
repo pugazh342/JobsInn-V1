@@ -11,6 +11,7 @@ import type {
   CreatePitchPayload,
   CreatePitchNotePayload,
   DiscoveryTalentFilters,
+  NotificationsResponse,
   OnboardPayload,
   OnboardResponse,
   Pitch,
@@ -146,5 +147,21 @@ export const jobsInnApi = {
       `/api/v1/conversations/${encodeURIComponent(pitchId)}/messages`,
       payload,
     );
+  },
+
+  // Notifications
+  getNotifications(): Promise<NotificationsResponse> {
+    return apiClient.get<NotificationsResponse>('/api/v1/notifications');
+  },
+
+  markNotificationRead(notificationId: string): Promise<{ id: string; read: boolean }> {
+    return apiClient.patch<{ id: string; read: boolean }>(
+      `/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+      {},
+    );
+  },
+
+  markAllNotificationsRead(): Promise<{ updated: number }> {
+    return apiClient.patch<{ updated: number }>('/api/v1/notifications/read-all', {});
   },
 };

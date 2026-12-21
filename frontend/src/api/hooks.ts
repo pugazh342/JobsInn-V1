@@ -27,6 +27,7 @@ export const queryKeys = {
   myCompany: ['companies', 'me'] as const,
   companyRecruiters: ['companies', 'me', 'recruiters'] as const,
   adminCompanies: (status?: string) => ['admin', 'companies', status ?? 'all'] as const,
+  notifications: ['notifications'] as const,
 };
 
 // Onboarding
@@ -241,9 +242,39 @@ export function useVerifyCompanyMutation() {
   });
 }
 
-// Chat write path (REST only — never direct Firestore writes)
+// Chat write path (REST only - never direct Firestore writes)
 export function useSendMessageMutation(pitchId: string) {
   return useMutation({
     mutationFn: (payload: SendMessagePayload) => jobsInnApi.sendMessage(pitchId, payload),
+  });
+}
+
+// Notifications
+export function useNotifications(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.notifications,
+    queryFn: () => jobsInnApi.getNotifications(),
+    enabled,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useMarkNotificationRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (notificationId: string) => jobsInnApi.markNotificationRead(notificationId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+    },
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => jobsInnApi.markAllNotificationsRead(),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.notifications });
+    },
   });
 }
